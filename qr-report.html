@@ -1192,8 +1192,20 @@ Copper: {
                 const fillPlants = () => {
                     const loc = locSelect.value;
                     plantSelect.innerHTML = '<option value="">Select Plant</option>';
-                    if (!loc || !cfg.locations[loc]) return;
-                    Object.keys(cfg.locations[loc].plants || {}).sort().forEach((plant) => {
+                    if (!loc) return;
+                    const plantSet = new Set();
+                    if (cfg.locations && cfg.locations[loc] && cfg.locations[loc].plants) {
+                        Object.keys(cfg.locations[loc].plants).forEach(p => plantSet.add(p));
+                    }
+                    if (cfg.plants) {
+                        Object.keys(cfg.plants).forEach(p => {
+                            const pLocs = (cfg.plants[p] && cfg.plants[p].locations) || [];
+                            if (pLocs.some(l => String(l).toLowerCase() === String(loc).toLowerCase())) {
+                                plantSet.add(p);
+                            }
+                        });
+                    }
+                    Array.from(plantSet).sort().forEach((plant) => {
                         if (allowedPlants.includes('*') || allowedPlants.includes(plant)) {
                             const o = document.createElement('option');
                             o.value = plant;

@@ -1236,12 +1236,11 @@
     function ensurePuneDefaultPlants(cfg) {
       if (!cfg) return;
       cfg.locations = cfg.locations || {};
-      cfg.locations.Pune = cfg.locations.Pune || { plants: {} };
-      const punePlants = ['Plant-2', 'PGTL', 'NGM'];
-      punePlants.forEach((p) => {
-        cfg.locations.Pune.plants[p] = cfg.locations.Pune.plants[p] || { lines: [] };
-      });
-      rebuildPlantsMirror(cfg);
+      cfg.plants = cfg.plants || {};
+      if (Object.keys(cfg.locations).length === 0 && Object.keys(cfg.plants).length === 0) {
+        cfg.locations.Pune = { plants: { 'Plant-2': { lines: [] }, PGTL: { lines: [] }, NGM: { lines: [] } } };
+        rebuildPlantsMirror(cfg);
+      }
     }
     function destroyAllCharts() {
       Object.keys(dashboardCharts).forEach((k) => {
@@ -1252,7 +1251,55 @@
       dashboardCharts = {};
     }
     function getLocationNames(cfg) {
-      return Object.keys((cfg && cfg.locations) || {}).sort();
+      const locSet = new Set();
+      const locs = (cfg && cfg.locations) || {};
+      Object.keys(locs).forEach(l => { if (l) locSet.add(l); });
+      const plants = (cfg && cfg.plants) || {};
+      Object.keys(plants).forEach(p => {
+        const pLocs = (plants[p] && plants[p].locations) || [];
+        pLocs.forEach(l => { if (l) locSet.add(l); });
+      });
+      (currentData || []).forEach(r => {
+        if (r && r.location) locSet.add(r.location);
+      });
+      return Array.from(locSet).sort();
+    }
+    function getPlantsForLocationLocal(cfg, targetLocation, records) {
+      const normLoc = canonicalLocationName(targetLocation || '');
+      const plantsFound = {};
+
+      const cfgLocs = (cfg && cfg.locations) || {};
+      Object.keys(cfgLocs).forEach(l => {
+        if (!normLoc || canonicalLocationName(l) === normLoc) {
+          const pMap = (cfgLocs[l] && cfgLocs[l].plants) || {};
+          Object.keys(pMap).forEach(p => {
+            if (p) plantsFound[p] = l;
+          });
+        }
+      });
+
+      const cfgPlants = (cfg && cfg.plants) || {};
+      Object.keys(cfgPlants).forEach(p => {
+        const locs = (cfgPlants[p] && cfgPlants[p].locations) || [];
+        locs.forEach(l => {
+          if (!normLoc || canonicalLocationName(l) === normLoc) {
+            if (p) plantsFound[p] = l;
+          }
+        });
+        if (!locs.length && !normLoc) {
+          plantsFound[p] = Object.keys(cfgLocs)[0] || 'Pune';
+        }
+      });
+
+      (records || []).forEach(r => {
+        const rLoc = r.location || '';
+        const rPlant = r.plant || '';
+        if (rPlant && (!normLoc || canonicalLocationName(rLoc) === normLoc)) {
+          plantsFound[rPlant] = rLoc || targetLocation || (Object.keys(cfgLocs)[0] || 'Pune');
+        }
+      });
+
+      return plantsFound;
     }
     function fillSelect(sel, values, placeholder) {
       if (!sel) return;
@@ -1304,13 +1351,15 @@
     function syncLinePlantDropdowns() {
       const cfg = APP_STATE.config || {};
       const loc = document.getElementById('hierLineLocation').value;
-      const plants = loc && cfg.locations && cfg.locations[loc] ? Object.keys(cfg.locations[loc].plants || {}).sort() : [];
+      const plantMap = getPlantsForLocationLocal(cfg, loc, currentData);
+      const plants = Object.keys(plantMap).sort();
       fillSelect(document.getElementById('hierLinePlant'), plants, 'Select plant');
     }
     function syncEmpPlantDropdown() {
       const cfg = APP_STATE.config || {};
       const loc = document.getElementById('empPickLocation').value;
-      const plants = loc && cfg.locations && cfg.locations[loc] ? Object.keys(cfg.locations[loc].plants || {}).sort() : [];
+      const plantMap = getPlantsForLocationLocal(cfg, loc, currentData);
+      const plants = Object.keys(plantMap).sort();
       fillSelect(document.getElementById('empPickPlant'), plants, 'Select plant');
     }
     function refreshSettingsPreview() {}
@@ -1908,18 +1957,8 @@
       })();
 
       let plants = [];
-      if (selectedLocKey) {
-        const pl = (((cfg.locations || {})[selectedLocKey] || {}).plants) || {};
-        plants = Object.keys(pl).filter((p) => canViewPlant(p)).sort();
-      } else {
-        const allPlants = [];
-        Object.keys((cfg.locations || {})).forEach((lk) => {
-          if (!canViewLocation(lk)) return;
-          const pl = (((cfg.locations || {})[lk] || {}).plants) || {};
-          Object.keys(pl).forEach((p) => { if (canViewPlant(p)) allPlants.push(p); });
-        });
-        plants = Array.from(new Set(allPlants)).sort();
-      }
+      const plantMap = getPlantsForLocationLocal(cfg, selectedLocKey, currentData);
+      plants = Object.keys(plantMap).filter((p) => canViewPlant(p)).sort();
       if (plantSel) {
         plantSel.innerHTML = '';
         const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Plants'; plantSel.appendChild(ph);
@@ -2185,7 +2224,8 @@ async function protectedExportToExcel(type) {
       if (!ok) return;
       migrateConfigLocations(APP_STATE.config);
       populateSettingsHierarchyDropdowns();
-      const plants = Object.keys((APP_STATE.config && APP_STATE.config.plants) || {}).sort();
+      const plantMap = getPlantsForLocationLocal(APP_STATE.config, '', currentData);
+      const plants = Object.keys(plantMap).sort();
       fillSelect(document.getElementById('adminScopePlant'), plants, 'Select plant');
       refreshSettingsPreview();
       const ui = APP_STATE.config?.uiSecurity || {};
@@ -2355,14 +2395,9 @@ async function protectedExportToExcel(type) {
       plantSel.innerHTML = '<option value="*">* (All Plants in Location)</option>';
 
       const cfg = APP_STATE.config || {};
-      let plants = [];
-      if (loc && loc !== '*') {
-        const locPlants = (cfg.locations && cfg.locations[loc] && cfg.locations[loc].plants) || {};
-        plants = Object.keys(locPlants);
-      } else {
-        plants = Object.keys(cfg.plants || {});
-      }
-      plants.sort().forEach(p => {
+      const plantMap = getPlantsForLocationLocal(cfg, loc === '*' ? '' : loc, currentData);
+      const plants = Object.keys(plantMap).sort();
+      plants.forEach(p => {
         const opt = document.createElement('option');
         opt.value = p;
         opt.textContent = p;
@@ -2377,14 +2412,9 @@ async function protectedExportToExcel(type) {
       plantSel.innerHTML = '<option value="*">All Plants</option>';
 
       const cfg = APP_STATE.config || {};
-      let plants = [];
-      if (loc && loc !== '*') {
-        const locPlants = (cfg.locations && cfg.locations[loc] && cfg.locations[loc].plants) || {};
-        plants = Object.keys(locPlants);
-      } else {
-        plants = Object.keys(cfg.plants || {});
-      }
-      plants.sort().forEach(p => {
+      const plantMap = getPlantsForLocationLocal(cfg, loc === '*' ? '' : loc, currentData);
+      const plants = Object.keys(plantMap).sort();
+      plants.forEach(p => {
         const opt = document.createElement('option');
         opt.value = p;
         opt.textContent = p;
@@ -2394,7 +2424,7 @@ async function protectedExportToExcel(type) {
 
     async function loadMonthlyReportSettingsToUI() {
       const cfg = APP_STATE.config || {};
-      const locations = Object.keys(cfg.locations || { Pune: {}, Supa: {} }).sort();
+      const locations = getLocationNames(cfg);
 
       const locPick = document.getElementById('monthlyRouteLocation');
       if (locPick) {
@@ -2421,18 +2451,17 @@ async function protectedExportToExcel(type) {
       syncMonthlyRoutePlantDropdown();
       syncMonthlyTestPlantDropdown();
 
-      let settings = cfg.monthlyReportSettings || null;
-      if (!settings) {
-        try {
-          const res = await otpRequest('getMonthlyReportSettings', {});
-          if (res && res.settings) {
-            settings = res.settings;
-            cfg.monthlyReportSettings = settings;
-          }
-        } catch (_) {}
+      try {
+        const res = await otpRequest('getMonthlyReportSettings', {});
+        if (res && res.settings) {
+          cfg.monthlyReportSettings = res.settings;
+          APP_STATE.config.monthlyReportSettings = res.settings;
+        }
+      } catch (err) {
+        console.warn('Could not fetch monthly settings from Sheet:', err);
       }
 
-      settings = settings || {
+      const settings = (APP_STATE.config && APP_STATE.config.monthlyReportSettings) || {
         enabled: true,
         defaultTo: 'verify.software2040@pgel.in',
         defaultCc: '',
@@ -2505,7 +2534,7 @@ async function protectedExportToExcel(type) {
       });
     }
 
-    function saveLocationPlantEmailRoute() {
+    async function saveLocationPlantEmailRoute() {
       const loc = document.getElementById('monthlyRouteLocation').value;
       const plant = document.getElementById('monthlyRoutePlant').value;
       const to = String(document.getElementById('monthlyRouteTo').value || '').trim();
@@ -2521,14 +2550,15 @@ async function protectedExportToExcel(type) {
       APP_STATE.config.monthlyReportSettings.locationRoutes = APP_STATE.config.monthlyReportSettings.locationRoutes || {};
       APP_STATE.config.monthlyReportSettings.plantRoutes = APP_STATE.config.monthlyReportSettings.plantRoutes || {};
 
+      let routeName = '';
       if (plant === '*' && loc !== '*') {
         // Location-level multi-plant route
         APP_STATE.config.monthlyReportSettings.locationRoutes[loc] = { to, cc };
-        showNotice(`Location-level route saved for ${loc} (applies to all plants under ${loc}).`, 'success');
+        routeName = `Location route for ${loc}`;
       } else if (plant !== '*') {
         // Specific plant override
         APP_STATE.config.monthlyReportSettings.plantRoutes[plant] = { to, cc };
-        showNotice(`Plant-specific route saved for ${plant}.`, 'success');
+        routeName = `Plant route for ${plant}`;
       } else {
         // Both are '*' -> Global default
         APP_STATE.config.monthlyReportSettings.defaultTo = to;
@@ -2537,49 +2567,60 @@ async function protectedExportToExcel(type) {
         const ccEl = document.getElementById('monthlyDefaultCc');
         if (toEl) toEl.value = to;
         if (ccEl) ccEl.value = cc;
-        showNotice('Global default To/CC email route updated.', 'success');
+        routeName = 'Global default route';
       }
 
       document.getElementById('monthlyRouteTo').value = '';
       document.getElementById('monthlyRouteCc').value = '';
       renderMonthlyPlantRoutesTable();
+
+      // Persist immediately to Google Sheet & Firebase
+      await saveMonthlyEmailSettingsFromUI(false);
+      showNotice(`${routeName} saved to Google Sheet successfully!`, 'success');
       queueAutoSyncSettings('monthly_report_route_update');
     }
 
-    function deleteEmailRoute(scope, key) {
+    async function deleteEmailRoute(scope, key) {
       if (scope === 'location' && APP_STATE.config?.monthlyReportSettings?.locationRoutes?.[key]) {
         delete APP_STATE.config.monthlyReportSettings.locationRoutes[key];
         renderMonthlyPlantRoutesTable();
-        showNotice(`Removed location route for ${key}.`, 'info');
+        await saveMonthlyEmailSettingsFromUI(false);
+        showNotice(`Removed location route for ${key} from Google Sheet.`, 'info');
         queueAutoSyncSettings('monthly_report_location_route_delete');
       } else if (scope === 'plant' && APP_STATE.config?.monthlyReportSettings?.plantRoutes?.[key]) {
         delete APP_STATE.config.monthlyReportSettings.plantRoutes[key];
         renderMonthlyPlantRoutesTable();
-        showNotice(`Removed plant route for ${key}.`, 'info');
+        await saveMonthlyEmailSettingsFromUI(false);
+        showNotice(`Removed plant route for ${key} from Google Sheet.`, 'info');
         queueAutoSyncSettings('monthly_report_plant_route_delete');
       }
     }
 
-    async function saveMonthlyEmailSettingsFromUI() {
-      const enabled = document.getElementById('monthlyAutoReportEnabled').checked;
-      const defaultTo = String(document.getElementById('monthlyDefaultTo').value || '').trim();
-      const defaultCc = String(document.getElementById('monthlyDefaultCc').value || '').trim();
+    async function saveMonthlyEmailSettingsFromUI(showNoticeMsg = true) {
+      const enEl = document.getElementById('monthlyAutoReportEnabled');
+      const enabled = enEl ? enEl.checked : true;
+      const defaultTo = String(document.getElementById('monthlyDefaultTo')?.value || '').trim();
+      const defaultCc = String(document.getElementById('monthlyDefaultCc')?.value || '').trim();
 
       APP_STATE.config = APP_STATE.config || {};
       APP_STATE.config.monthlyReportSettings = APP_STATE.config.monthlyReportSettings || {};
       APP_STATE.config.monthlyReportSettings.enabled = enabled;
-      APP_STATE.config.monthlyReportSettings.defaultTo = defaultTo;
+      if (defaultTo) APP_STATE.config.monthlyReportSettings.defaultTo = defaultTo;
       APP_STATE.config.monthlyReportSettings.defaultCc = defaultCc;
 
       try {
         await otpRequest('saveMonthlyReportSettings', {
-          actorEmail: APP_STATE.user?.email || '',
+          actorEmail: APP_STATE.user?.email || 'admin@system',
           settings: APP_STATE.config.monthlyReportSettings
         });
         if (database) {
-          await database.ref('appConfig/monthlyReportSettings').set(APP_STATE.config.monthlyReportSettings);
+          try {
+            await database.ref('appConfig/monthlyReportSettings').set(APP_STATE.config.monthlyReportSettings);
+          } catch (_) {}
         }
-        showNotice('Monthly auto-report email settings saved successfully.', 'success');
+        if (showNoticeMsg) {
+          showNotice('Monthly auto-report email settings saved to Google Sheet successfully.', 'success');
+        }
       } catch (e) {
         showNotice('Failed to save email settings: ' + (e.message || 'unknown'), 'error');
       }
@@ -2906,48 +2947,27 @@ async function protectedExportToExcel(type) {
 
     function buildLocalMonthlyReportHtml(plantName, locationName, monthLabel, records, totalLeaks) {
       const cfg = APP_STATE.config || {};
-      const knownLocations = cfg.locations || {};
-      const knownPlants = cfg.plants || {};
+      const targetLoc = (locationName === 'All Locations' || locationName === '*') ? '' : locationName;
+      const targetPlant = (plantName === 'All Plants' || plantName === '*') ? '' : plantName;
 
+      const plantMap = getPlantsForLocationLocal(cfg, targetLoc, records);
       let groups = [];
-      const isAllPlants = plantName === 'All Plants' || plantName === '*';
 
-      if (isAllPlants) {
-        // Collect all plants in the selected location or globally
-        const targetLoc = locationName === 'All Locations' || locationName === '*' ? '' : locationName;
-        const plantSet = {};
-
-        if (targetLoc && knownLocations[targetLoc] && knownLocations[targetLoc].plants) {
-          Object.keys(knownLocations[targetLoc].plants).forEach(p => { plantSet[p] = targetLoc; });
-        } else {
-          Object.keys(knownPlants).forEach(p => {
-            const locs = (knownPlants[p] && knownPlants[p].locations) || ['Pune'];
-            locs.forEach(l => { if (!targetLoc || l === targetLoc) plantSet[p] = l; });
-          });
-        }
-
-        // Also add any plants from the records
-        (records || []).forEach(r => {
-          const p = r.plant || 'PGTL';
-          const l = r.location || 'Pune';
-          if (!targetLoc || l.toLowerCase() === targetLoc.toLowerCase()) {
-            plantSet[p] = l;
-          }
+      Object.keys(plantMap).forEach(p => {
+        if (targetPlant && canonicalPlantName(p) !== canonicalPlantName(targetPlant)) return;
+        const loc = plantMap[p] || targetLoc || 'Pune';
+        const plantRecs = (records || []).filter(r => {
+          const locMatch = !targetLoc || canonicalLocationName(r.location || '') === canonicalLocationName(targetLoc);
+          const plantMatch = canonicalPlantName(r.plant || '') === canonicalPlantName(p);
+          return locMatch && plantMatch;
         });
+        groups.push({ plant: p, location: loc, records: plantRecs });
+      });
 
-        if (Object.keys(plantSet).length === 0) {
-          plantSet['PGTL'] = targetLoc || 'Pune';
-        }
-
-        groups = Object.keys(plantSet).sort().map(p => {
-          const loc = plantSet[p] || 'Pune';
-          const plantRecs = (records || []).filter(r => canonicalPlantName(r.plant) === canonicalPlantName(p));
-          return { plant: p, location: loc, records: plantRecs };
-        });
-      } else {
+      if (groups.length === 0) {
         groups = [{
-          plant: plantName || 'PGTL',
-          location: locationName && locationName !== 'All Locations' ? locationName : 'Pune',
+          plant: targetPlant || 'PGTL',
+          location: targetLoc || 'Pune',
           records: records || []
         }];
       }
