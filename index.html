@@ -471,33 +471,51 @@
       <div class="stats-grid">
         <div class="stat-card blue">
           <div class="label">Today's</div>
-          <div class="stat-value" id="todayLeakages" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
+          <div class="stat-value" id="todayLeakages">
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          </div>
         </div>
 
         <div class="stat-card red">
           <div class="label">Yesterday</div>
-          <div class="stat-value" id="yesterdayTotal" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
+          <div class="stat-value" id="yesterdayTotal">
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          </div>
           <div class="plant-breakdown" id="yesterdayBreakdown"></div>
         </div>
 
         <div class="stat-card teal">
           <div class="label">Avg Daily</div>
-          <div class="stat-value" id="avgDaily" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
+          <div class="stat-value" id="avgDaily">
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          </div>
         </div>
 
         <div class="stat-card purple">
           <div class="label" id="currentMonthTotalLabel">Total</div>
-          <div class="stat-value" id="thisMonthLeakages" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
+          <div class="stat-value" id="thisMonthLeakages">
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          </div>
         </div>
 
         <div class="stat-card orange">
           <div class="label" id="lastMonthTotalLabel">Total</div>
-          <div class="stat-value" id="lastMonthTotal" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
+          <div class="stat-value" id="lastMonthTotal">
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          </div>
         </div>
 
         <div class="stat-card green">
           <div class="label" id="runningYearTotalLabel">Apr'26 to Till Date</div>
-          <div class="stat-value" id="runningYearTotal">0</div>
+          <div class="stat-value" id="runningYearTotal">
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          </div>
         </div>
 
         <div class="stat-card" style="background:linear-gradient(135deg,#FF6B6B 0%,#FF5252 100%);color:#fff">
@@ -4501,15 +4519,18 @@ function updateStats() {
         return ts && ts >= fyStartDate;
       }));
       
-      // Helper to render KPI value: show '- (Not Filled)' when value is 0 (except M-o-M)
+      // Helper to render KPI value: show '-' and 'Not filled' when value is 0 (except M-o-M)
       function renderKpiValue(elementId, val) {
         const el = document.getElementById(elementId);
         if (!el) return;
         const num = Number(val);
         if (!val || isNaN(num) || num === 0) {
-          el.textContent = '- (Not Filled)';
-          el.style.fontSize = '14px';
-          el.style.fontWeight = '700';
+          el.innerHTML = `
+            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+          `;
+          el.style.fontSize = '';
+          el.style.fontWeight = '';
         } else {
           el.textContent = val;
           el.style.fontSize = '28px';
@@ -4521,34 +4542,15 @@ function updateStats() {
       renderKpiValue('todayLeakages', todayCount);
       renderKpiValue('yesterdayTotal', lastWorkingDayCount);
       renderKpiValue('avgDaily', avgDaily);
-
-      // Current Month KPI card: if 0 data, show 3 rows: Title, '-', 'Not filled'
-      if (thisMonthCount === 0) {
-        document.getElementById('thisMonthLeakages').innerHTML = `
-          <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-          <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
-        `;
-      } else {
-        document.getElementById('thisMonthLeakages').textContent = thisMonthCount;
-        document.getElementById('thisMonthLeakages').style.fontSize = '28px';
-        document.getElementById('thisMonthLeakages').style.fontWeight = '900';
-      }
-
-      // Previous Month KPI card: if 0 data, show "No leakage detected"
-      if (lastMonthCount === 0) {
-        document.getElementById('lastMonthTotal').innerHTML = '<span style="font-size:13px;font-weight:800;line-height:1.2;display:block;">No leakage detected</span>';
-      } else {
-        document.getElementById('lastMonthTotal').textContent = lastMonthCount;
-        document.getElementById('lastMonthTotal').style.fontSize = '28px';
-        document.getElementById('lastMonthTotal').style.fontWeight = '900';
-      }
+      renderKpiValue('thisMonthLeakages', thisMonthCount);
+      renderKpiValue('lastMonthTotal', lastMonthCount);
+      renderKpiValue('runningYearTotal', runningYearTotal);
 
       const runningYearLabelEl = document.getElementById('runningYearTotalLabel');
       if (runningYearLabelEl) {
         runningYearLabelEl.textContent = `Apr'${fyStartShortYear} to Till Date`;
       }
 
-      renderKpiValue('runningYearTotal', runningYearTotal);
       document.getElementById('momChange').textContent = momSymbol + ' ' + Math.abs(momChange) + '%';
     }
 
