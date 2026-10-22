@@ -28,7 +28,7 @@
     .brand-left{display:flex;align-items:center;gap:10px}
     .brand-left img{height:38px;border-radius:6px;object-fit:cover}
     .brand-left h1{font-size:19px;line-height:1;color:#fff}
-    .nav-buttons{display:flex;gap:8px;align-items:center}
+    .nav-buttons{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
     .btn{background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.25);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
     .btn-excel{background:#217346;border:none;cursor:pointer}
 .btn-excel:hover{opacity:0.95}
@@ -51,6 +51,67 @@
       white-space:nowrap;
       overflow:hidden;
       text-overflow:ellipsis;
+    }
+    #navLocationSelect option{
+      background:#fff;
+      color:#1e293b;
+    }
+    .nav-period-filter{
+      display:inline-flex;
+      align-items:center;
+      gap:5px;
+      background:rgba(255,255,255,0.18);
+      border:1px solid rgba(255,255,255,0.32);
+      padding:3px 7px;
+      border-radius:6px;
+      color:#fff;
+      font-size:11px;
+      font-weight:700;
+      height:28px;
+      box-sizing:border-box;
+      transition:all 0.2s ease;
+    }
+    .nav-period-filter:hover{
+      background:rgba(255,255,255,0.26);
+      border-color:rgba(255,255,255,0.45);
+    }
+    .nav-period-icon{
+      font-size:12px;
+      line-height:1;
+    }
+    .nav-period-title{
+      color:#f1f5f9;
+      font-size:11px;
+      font-weight:700;
+      white-space:nowrap;
+    }
+    .nav-period-select{
+      background:#ffffff;
+      color:#1e293b;
+      border:1px solid rgba(255,255,255,0.5);
+      border-radius:4px;
+      padding:2px 6px;
+      font-size:11px;
+      font-weight:700;
+      cursor:pointer;
+      outline:none;
+      height:22px;
+      line-height:1.2;
+      box-sizing:border-box;
+      transition:all 0.2s ease;
+      max-width:140px;
+    }
+    .nav-period-select:hover{
+      border-color:#6366f1;
+    }
+    .nav-period-select:focus{
+      border-color:#4f46e5;
+      box-shadow:0 0 0 2px rgba(79,70,229,0.3);
+    }
+    .nav-period-select option{
+      background:#ffffff;
+      color:#1e293b;
+      font-weight:600;
     }
 
     .live-indicator{display:flex;align-items:center;gap:5px;margin-right:10px}
@@ -329,8 +390,15 @@
             <span class="live-text">LIVE</span>
           </div>
           <button class="access-indicator" id="accessIndicatorBtn" title="Current location scope">Location: -</button>
-          <select id="navLocationSelect" class="access-indicator" style="display:none;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.15);color:#fff;font-weight:700;font-size:12px"></select>
-<div class="dropdown">
+          <select id="navLocationSelect" class="access-indicator" style="display:none;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.18);color:#fff;font-weight:700;font-size:11px;height:28px"></select>
+          <div class="nav-period-filter" title="Charts Time Period Filter (Controls top 6 distribution/pareto charts &amp; Production Line comparison)">
+            <span class="nav-period-icon">📅</span>
+            <span class="nav-period-title">Period:</span>
+            <select id="chartsPeriodSelect" onchange="onChartsPeriodChange()" class="nav-period-select" title="Select time period for charts">
+              <option value="all">All Time</option>
+            </select>
+          </div>
+          <div class="dropdown">
             <button class="btn btn-excel">📊 Excel ▼</button>
             <div class="dropdown-content">
               <a href="javascript:void(0)" onclick="protectedExportToExcel('overall')">Overall Leakages</a>
@@ -403,28 +471,28 @@
       <div class="stats-grid">
         <div class="stat-card blue">
           <div class="label">Today's</div>
-          <div class="stat-value" id="todayLeakages">0</div>
+          <div class="stat-value" id="todayLeakages" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
         </div>
 
-<div class="stat-card red">
+        <div class="stat-card red">
           <div class="label">Yesterday</div>
-          <div class="stat-value" id="yesterdayTotal">0</div>
+          <div class="stat-value" id="yesterdayTotal" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
           <div class="plant-breakdown" id="yesterdayBreakdown"></div>
         </div>
 
         <div class="stat-card teal">
           <div class="label">Avg Daily</div>
-          <div class="stat-value" id="avgDaily">0</div>
+          <div class="stat-value" id="avgDaily" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
         </div>
 
         <div class="stat-card purple">
           <div class="label" id="currentMonthTotalLabel">Total</div>
-          <div class="stat-value" id="thisMonthLeakages">0</div>
+          <div class="stat-value" id="thisMonthLeakages" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
         </div>
 
         <div class="stat-card orange">
           <div class="label" id="lastMonthTotalLabel">Total</div>
-          <div class="stat-value" id="lastMonthTotal">0</div>
+          <div class="stat-value" id="lastMonthTotal" style="font-size:14px;font-weight:700;">- (Not Filled)</div>
         </div>
 
         <div class="stat-card green">
@@ -439,21 +507,6 @@
 
         <div class="stat-card">
           <img src="QR_CODE.png" alt="QR Code" class="qr-image" onerror="this.parentElement.innerHTML='<div style=\'color:#999;font-size:9px\'>QR Code</div>'">
-        </div>
-      </div>
-
-      <!-- Charts Time Period Selector -->
-      <div style="display:flex;justify-content:space-between;align-items:center;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.04);flex-wrap:wrap;gap:8px;">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:16px;">📅</span>
-          <span style="font-weight:700;font-size:13px;color:#1e293b;">Charts Time Period Filter:</span>
-          <span style="font-size:11px;color:#64748b;">(Controls top 6 distribution/pareto charts &amp; Production Line comparison)</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <label for="chartsPeriodSelect" style="font-size:12px;font-weight:600;color:#475569;">Selected Period:</label>
-          <select id="chartsPeriodSelect" onchange="onChartsPeriodChange()" style="padding:5px 12px;border-radius:6px;border:1.5px solid #6366f1;font-weight:700;color:#1e293b;background:#f8fafc;font-size:12px;cursor:pointer;outline:none;">
-            <option value="all">All Time (Complete History)</option>
-          </select>
         </div>
       </div>
 
@@ -1799,7 +1852,7 @@
       return dt.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
     }
 
-    function getFilteredData() {
+    function getFilteredData(excludeDate = false) {
       ensureFiltersState();
       const f = APP_STATE.uiFilters || {};
       const loc = canonicalLocationName(f.location);
@@ -1809,8 +1862,8 @@
       const defectType = String(f.defectType || '').trim();
       const severity = String(f.severity || '').trim();
       const action = String(f.action || '').trim();
-      const from = parseDateOnly(f.dateFrom);
-      const to = parseDateOnly(f.dateTo);
+      const from = !excludeDate ? parseDateOnly(f.dateFrom) : null;
+      const to = !excludeDate ? parseDateOnly(f.dateTo) : null;
       const toEnd = to ? new Date(to) : null;
       if (toEnd) toEnd.setDate(toEnd.getDate() + 1);
 
@@ -2945,6 +2998,41 @@ async function protectedExportToExcel(type) {
       `;
     }
 
+    function getPlantsForLocationLocal(cfg, targetLocation, records) {
+      const normLoc = canonicalLocationName(targetLocation || '');
+      const plantsFound = {};
+
+      const cfgLocs = cfg.locations || {};
+      Object.keys(cfgLocs).forEach(l => {
+        if (!normLoc || canonicalLocationName(l) === normLoc) {
+          const pMap = (cfgLocs[l] && cfgLocs[l].plants) || {};
+          Object.keys(pMap).forEach(p => {
+            if (p) plantsFound[p] = l;
+          });
+        }
+      });
+
+      const cfgPlants = cfg.plants || {};
+      Object.keys(cfgPlants).forEach(p => {
+        const locs = (cfgPlants[p] && cfgPlants[p].locations) || [];
+        locs.forEach(l => {
+          if (!normLoc || canonicalLocationName(l) === normLoc) {
+            if (p) plantsFound[p] = l;
+          }
+        });
+      });
+
+      (records || []).forEach(r => {
+        const rLoc = r.location || '';
+        const rPlant = r.plant || '';
+        if (rPlant && (!normLoc || canonicalLocationName(rLoc) === normLoc)) {
+          plantsFound[rPlant] = rLoc || targetLocation || 'Pune';
+        }
+      });
+
+      return plantsFound;
+    }
+
     function buildLocalMonthlyReportHtml(plantName, locationName, monthLabel, records, totalLeaks) {
       const cfg = APP_STATE.config || {};
       const targetLoc = (locationName === 'All Locations' || locationName === '*') ? '' : locationName;
@@ -2963,7 +3051,6 @@ async function protectedExportToExcel(type) {
         });
         groups.push({ plant: p, location: loc, records: plantRecs });
       });
-
       if (groups.length === 0) {
         groups = [{
           plant: targetPlant || 'PGTL',
@@ -3442,7 +3529,7 @@ async function protectedExportToExcel(type) {
       if (select.dataset.populated === 'true') return;
       select.dataset.populated = 'true';
       const currentVal = select.value || 'all';
-      select.innerHTML = '<option value="all">All Time (Complete History)</option>';
+      select.innerHTML = '<option value="all">All Time</option>';
 
       const now = new Date();
       const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -4164,6 +4251,7 @@ backgroundColor: '#ADB5E0',
 
 function updateStats() {
       const data = getFilteredData();
+      const dataNoDate = getFilteredData(true);
       const anchor = getEffectiveAnchorDate();
       // Get current and last month labels in MM:YY format (based on filter date)
       const now = new Date();
@@ -4173,24 +4261,24 @@ function updateStats() {
       lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
       const lastMonthName = monthLabel(lastMonthDate);
       
-// Update card labels dynamically - NO brackets
+      // Update card labels dynamically - NO brackets
       document.getElementById('currentMonthTotalLabel').textContent = `${currentMonthName} Total`;
       document.getElementById('lastMonthTotalLabel').textContent = `${lastMonthName} Total`;
       
       // Calculate Today's
       const todayStart = new Date(); 
       todayStart.setHours(0,0,0,0);
-      const todayCount = sumQuantities(data.filter(d => {
+      const todayCount = sumQuantities(dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= todayStart;
       }));
       
-// Calculate Last Working Day (yesterday) - PLANT WISE
+      // Calculate Last Working Day (yesterday) - PLANT WISE
       const yesterdayStart = new Date(todayStart);
       yesterdayStart.setDate(yesterdayStart.getDate() - 1);
       const yesterdayEnd = new Date(todayStart);
       
-      const yesterdayData = data.filter(d => {
+      const yesterdayData = dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= yesterdayStart && ts < yesterdayEnd;
       });
@@ -4217,7 +4305,45 @@ function updateStats() {
       const breakdownEl = document.getElementById('yesterdayBreakdown');
       if (breakdownEl) {
         let list = [];
-        if (isPuneScoped) {
+        const f = APP_STATE.uiFilters || {};
+        const filterPlantNorm = canonicalPlantName(f.plant);
+        const filterLocNorm = canonicalLocationName(f.location);
+
+        if (filterPlantNorm) {
+          // When a specific plant is selected in the filter, show ONLY that plant
+          const locLabel = f.location || (Object.keys(pairCounts)[0] ? Object.keys(pairCounts)[0].split('||')[0] : 'Pune');
+          list = [{
+            location: filterLocNorm || canonicalLocationName(locLabel),
+            locationLabel: locLabel,
+            plant: filterPlantNorm
+          }];
+        } else if (filterLocNorm) {
+          // When a specific location is selected, show only plants belonging to that location
+          const locKey = Object.keys(cfgLocs).find((k) => canonicalLocationName(k) === filterLocNorm) || f.location || filterLocNorm;
+          let plantsInLoc = Object.keys((cfgLocs[locKey] && cfgLocs[locKey].plants) || {}).sort();
+          if (!plantsInLoc.length) {
+            plantsInLoc = Object.keys(cfgPlants).filter((p) => {
+              const locs = (cfgPlants[p] && cfgPlants[p].locations) || [];
+              return locs.some((l) => canonicalLocationName(l) === filterLocNorm);
+            }).sort();
+          }
+          if (!plantsInLoc.length) {
+            plantsInLoc = inferPlantsFromUserMappings(filterLocNorm);
+          }
+          if (!plantsInLoc.length) {
+            const fromData = Object.keys(pairCounts)
+              .filter(k => k.startsWith(filterLocNorm + '||'))
+              .map(k => k.split('||')[1]);
+            plantsInLoc = Array.from(new Set(fromData));
+          }
+          if (filterLocNorm === 'pune' && !plantsInLoc.length) {
+            plantsInLoc = ['Plant-2', 'PGTL', 'NGM'];
+          }
+          list = plantsInLoc
+            .filter((p) => canViewPlant(p))
+            .map((p) => ({ location: filterLocNorm, locationLabel: locKey, plant: canonicalPlantName(p) }))
+            .filter((x) => x.plant);
+        } else if (isPuneScoped) {
           list = ['Plant-2', 'PGTL', 'NGM'].map((p) => ({ location: 'pune', locationLabel: 'Pune', plant: p }));
         } else if (isSingleLocationScoped) {
           const scopedLocRaw = String(allowedLocs[0] || '').trim();
@@ -4243,51 +4369,51 @@ function updateStats() {
             const [location, plant] = k.split('||');
             return { location, locationLabel: location, plant };
           });
-        }
-        // fallback: if no yesterday data/list, build from access + config so zero-count plants still render
-        if (!list.length) {
-          const locScope = allowedLocs.includes('*')
-            ? Object.keys(cfgLocs)
-            : allowedLocs;
-          const next = [];
-          locScope.forEach((locRaw) => {
-            const locNorm = canonicalLocationName(locRaw);
-            const locKey = Object.keys(cfgLocs).find((k) => canonicalLocationName(k) === locNorm) || String(locRaw || '').trim();
-            if (!locNorm) return;
-            if (!allowedPlants.includes('*')) {
-              allowedPlants.forEach((p) => {
-                const plant = canonicalPlantName(p);
-                if (plant) next.push({ location: locNorm, locationLabel: locKey || locNorm, plant });
-              });
-            } else {
-              let plantsInLoc = Object.keys((cfgLocs[locKey] && cfgLocs[locKey].plants) || {});
-              if (!plantsInLoc.length) {
-                plantsInLoc = Object.keys(cfgPlants).filter((p) => {
-                  const locs = (cfgPlants[p] && cfgPlants[p].locations) || [];
-                  return locs.some((l) => canonicalLocationName(l) === locNorm);
+          // fallback: if no yesterday data/list, build from access + config so zero-count plants still render
+          if (!list.length) {
+            const locScope = allowedLocs.includes('*')
+              ? Object.keys(cfgLocs)
+              : allowedLocs;
+            const next = [];
+            locScope.forEach((locRaw) => {
+              const locNorm = canonicalLocationName(locRaw);
+              const locKey = Object.keys(cfgLocs).find((k) => canonicalLocationName(k) === locNorm) || String(locRaw || '').trim();
+              if (!locNorm) return;
+              if (!allowedPlants.includes('*')) {
+                allowedPlants.forEach((p) => {
+                  const plant = canonicalPlantName(p);
+                  if (plant) next.push({ location: locNorm, locationLabel: locKey || locNorm, plant });
+                });
+              } else {
+                let plantsInLoc = Object.keys((cfgLocs[locKey] && cfgLocs[locKey].plants) || {});
+                if (!plantsInLoc.length) {
+                  plantsInLoc = Object.keys(cfgPlants).filter((p) => {
+                    const locs = (cfgPlants[p] && cfgPlants[p].locations) || [];
+                    return locs.some((l) => canonicalLocationName(l) === locNorm);
+                  });
+                }
+                if (!plantsInLoc.length) {
+                  plantsInLoc = inferPlantsFromUserMappings(locNorm);
+                }
+                plantsInLoc.forEach((p) => {
+                  const plant = canonicalPlantName(p);
+                  if (plant) next.push({ location: locNorm, locationLabel: locKey || locNorm, plant });
                 });
               }
-              if (!plantsInLoc.length) {
-                plantsInLoc = inferPlantsFromUserMappings(locNorm);
-              }
-              plantsInLoc.forEach((p) => {
-                const plant = canonicalPlantName(p);
-                if (plant) next.push({ location: locNorm, locationLabel: locKey || locNorm, plant });
-              });
-            }
-          });
-          list = next;
-        }
-        // final fallback for broad admins: show all visible config plants
-        if (!list.length) {
-          Object.keys(cfgLocs).forEach((locKey) => {
-            if (!canViewLocation(locKey)) return;
-            Object.keys((cfgLocs[locKey] && cfgLocs[locKey].plants) || {}).forEach((p) => {
-              if (!canViewPlant(p)) return;
-              const plant = canonicalPlantName(p);
-              if (plant) list.push({ location: canonicalLocationName(locKey), locationLabel: locKey, plant });
             });
-          });
+            list = next;
+          }
+          // final fallback for broad admins: show all visible config plants
+          if (!list.length) {
+            Object.keys(cfgLocs).forEach((locKey) => {
+              if (!canViewLocation(locKey)) return;
+              Object.keys((cfgLocs[locKey] && cfgLocs[locKey].plants) || {}).forEach((p) => {
+                if (!canViewPlant(p)) return;
+                const plant = canonicalPlantName(p);
+                if (plant) list.push({ location: canonicalLocationName(locKey), locationLabel: locKey, plant });
+              });
+            });
+          }
         }
         // de-dup
         const seen = new Set();
@@ -4297,11 +4423,12 @@ function updateStats() {
           seen.add(key);
           return true;
         });
-        const topThreePlants = list
+
+        let displayPlants = list
           .map((x) => {
             const loc = canonicalLocationName(x.location) || 'pune';
             const plant = canonicalPlantName(x.plant);
-            const count = pairCounts[`${loc}||${plant}`] || 0;
+            const count = filterPlantNorm ? lastWorkingDayCount : (pairCounts[`${loc}||${plant}`] || 0);
             return {
               location: loc,
               locationLabel: x.locationLabel || x.location,
@@ -4309,16 +4436,20 @@ function updateStats() {
               count
             };
           })
-          .filter((x) => x.plant)
-          .sort((a, b) => b.count - a.count || String(a.plant).localeCompare(String(b.plant)))
-          .slice(0, 3);
-        const html = topThreePlants.map((x) => {
+          .filter((x) => x.plant);
+
+        if (!filterPlantNorm) {
+          displayPlants.sort((a, b) => b.count - a.count || String(a.plant).localeCompare(String(b.plant)));
+          displayPlants = displayPlants.slice(0, 3);
+        }
+
+        const html = displayPlants.map((x) => {
           const loc = canonicalLocationName(x.location) || 'pune';
           const plant = canonicalPlantName(x.plant);
           const count = x.count || 0;
-          const showLoc = loc !== 'pune';
+          const showLoc = loc !== 'pune' && !filterLocNorm;
           const labelLoc = showLoc ? ` (${String(x.locationLabel || x.location)})` : '';
-          return `<div>${plant}${labelLoc}: ${count}</div>`;
+          return `<div>${escapeHtmlLocal(plant)}${labelLoc}: ${count}</div>`;
         }).join('');
         breakdownEl.innerHTML = html || '<div>No plants mapped</div>';
       }
@@ -4327,15 +4458,15 @@ function updateStats() {
       const currentMonth = new Date(anchor);
       currentMonth.setDate(1);
       currentMonth.setHours(0,0,0,0);
-      const currentMonthEnd = new Date(currentMonth);
-      currentMonthEnd.setMonth(currentMonthEnd.getMonth() + 1);
+      const currentMonthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0, 23, 59, 59, 999);
       const thisMonthCount = sumQuantities(data.filter(d => {
         const ts = toDate(d.timestamp);
-        return ts && ts >= currentMonth && ts < currentMonthEnd;
+        return ts && ts >= currentMonth && ts <= currentMonthEnd;
       }));
       
       // Calculate Avg Daily
-      const dayOfMonth = (anchor && anchor instanceof Date) ? anchor.getDate() : now.getDate();
+      const isCurrentCalendarMonth = (anchor.getFullYear() === now.getFullYear() && anchor.getMonth() === now.getMonth());
+      const dayOfMonth = isCurrentCalendarMonth ? now.getDate() : currentMonthEnd.getDate();
       const avgDaily = dayOfMonth > 0 ? (thisMonthCount / dayOfMonth).toFixed(1) : 0;
       
       // Calculate Last Month Total
@@ -4344,7 +4475,7 @@ function updateStats() {
       const lastMonthEnd = new Date(currentMonth);
       lastMonthEnd.setDate(0);
       lastMonthEnd.setHours(23,59,59,999);
-      const lastMonthCount = sumQuantities(data.filter(d => {
+      const lastMonthCount = sumQuantities(dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= lastMonth && ts <= lastMonthEnd;
       }));
@@ -4365,15 +4496,31 @@ function updateStats() {
       const fyStartDate = new Date(fyStartYear, 3, 1, 0, 0, 0, 0); // April 1st 00:00:00
       const fyStartShortYear = String(fyStartYear).slice(-2);
       
-      const runningYearTotal = sumQuantities(data.filter(d => {
+      const runningYearTotal = sumQuantities(dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= fyStartDate;
       }));
       
+      // Helper to render KPI value: show '- (Not Filled)' when value is 0 (except M-o-M)
+      function renderKpiValue(elementId, val) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        const num = Number(val);
+        if (!val || isNaN(num) || num === 0) {
+          el.textContent = '- (Not Filled)';
+          el.style.fontSize = '14px';
+          el.style.fontWeight = '700';
+        } else {
+          el.textContent = val;
+          el.style.fontSize = '28px';
+          el.style.fontWeight = '900';
+        }
+      }
+
       // Update UI - ONLY elements that exist
-      document.getElementById('todayLeakages').textContent = todayCount;
-      document.getElementById('yesterdayTotal').textContent = lastWorkingDayCount;
-      document.getElementById('avgDaily').textContent = avgDaily;
+      renderKpiValue('todayLeakages', todayCount);
+      renderKpiValue('yesterdayTotal', lastWorkingDayCount);
+      renderKpiValue('avgDaily', avgDaily);
 
       // Current Month KPI card: if 0 data, show 3 rows: Title, '-', 'Not filled'
       if (thisMonthCount === 0) {
@@ -4383,6 +4530,8 @@ function updateStats() {
         `;
       } else {
         document.getElementById('thisMonthLeakages').textContent = thisMonthCount;
+        document.getElementById('thisMonthLeakages').style.fontSize = '28px';
+        document.getElementById('thisMonthLeakages').style.fontWeight = '900';
       }
 
       // Previous Month KPI card: if 0 data, show "No leakage detected"
@@ -4390,6 +4539,8 @@ function updateStats() {
         document.getElementById('lastMonthTotal').innerHTML = '<span style="font-size:13px;font-weight:800;line-height:1.2;display:block;">No leakage detected</span>';
       } else {
         document.getElementById('lastMonthTotal').textContent = lastMonthCount;
+        document.getElementById('lastMonthTotal').style.fontSize = '28px';
+        document.getElementById('lastMonthTotal').style.fontWeight = '900';
       }
 
       const runningYearLabelEl = document.getElementById('runningYearTotalLabel');
@@ -4397,7 +4548,7 @@ function updateStats() {
         runningYearLabelEl.textContent = `Apr'${fyStartShortYear} to Till Date`;
       }
 
-      document.getElementById('runningYearTotal').textContent = runningYearTotal;
+      renderKpiValue('runningYearTotal', runningYearTotal);
       document.getElementById('momChange').textContent = momSymbol + ' ' + Math.abs(momChange) + '%';
     }
 
@@ -4438,7 +4589,7 @@ function updateStats() {
 
       const counts = {};
       data.forEach(d => {
-        const p = d.plant || 'Unknown';
+        const p = canonicalPlantName(d.plant || '') || 'Unknown';
         counts[p] = (counts[p] || 0) + reportQuantity(d);
       });
       
@@ -4677,7 +4828,7 @@ function updateStats() {
 
       const counts = {};
       data.forEach(d => {
-        const line = d.productionLine || 'Unknown';
+        const line = d.productionLine || d.line || 'Unknown';
         counts[line] = (counts[line] || 0) + reportQuantity(d);
       });
 
@@ -4698,7 +4849,7 @@ function updateStats() {
       const labels = months.map(d => d.toLocaleDateString(undefined, { month: 'short' }));
       const now = new Date();
 
-      const plants = [...new Set(data.map(d => d.plant || 'Unknown'))];
+      const plants = [...new Set(data.map(d => canonicalPlantName(d.plant || '') || 'Unknown'))].filter(Boolean);
       const colors = ['#667eea', '#764ba2', '#f093fb', '#42A5F5', '#ef6c00', '#4CAF50'];
 
       const datasets = plants.map((plant, idx) => {
@@ -4721,7 +4872,7 @@ function updateStats() {
           
           return sumQuantities(data.filter(item => {
             const ts = toDate(item.timestamp);
-            return ts && ts >= monthStart && ts <= monthEnd && (item.plant || 'Unknown') === plant;
+            return ts && ts >= monthStart && ts <= monthEnd && (canonicalPlantName(item.plant || '') || 'Unknown') === plant;
           }));
         });
 
