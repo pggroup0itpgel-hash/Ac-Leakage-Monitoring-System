@@ -504,10 +504,7 @@
 
         <div class="stat-card orange">
           <div class="label" id="lastMonthTotalLabel">Total</div>
-          <div class="stat-value" id="lastMonthTotal">
-            <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
-          </div>
+          <div class="stat-value" id="lastMonthTotal" style="font-size:13px;font-weight:800;line-height:1.2;">No leakage detected</div>
         </div>
 
         <div class="stat-card green">
@@ -4543,7 +4540,18 @@ function updateStats() {
       renderKpiValue('yesterdayTotal', lastWorkingDayCount);
       renderKpiValue('avgDaily', avgDaily);
       renderKpiValue('thisMonthLeakages', thisMonthCount);
-      renderKpiValue('lastMonthTotal', lastMonthCount);
+
+      // Previous Month KPI card: if 0 data, show "No leakage detected"
+      if (!lastMonthCount || Number(lastMonthCount) === 0) {
+        document.getElementById('lastMonthTotal').innerHTML = '<span style="font-size:13px;font-weight:800;line-height:1.2;display:block;">No leakage detected</span>';
+        document.getElementById('lastMonthTotal').style.fontSize = '';
+        document.getElementById('lastMonthTotal').style.fontWeight = '';
+      } else {
+        document.getElementById('lastMonthTotal').textContent = lastMonthCount;
+        document.getElementById('lastMonthTotal').style.fontSize = '28px';
+        document.getElementById('lastMonthTotal').style.fontWeight = '900';
+      }
+
       renderKpiValue('runningYearTotal', runningYearTotal);
 
       const runningYearLabelEl = document.getElementById('runningYearTotalLabel');
