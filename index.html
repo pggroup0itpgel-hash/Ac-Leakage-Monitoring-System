@@ -428,7 +428,7 @@
         </div>
 
         <div class="stat-card green">
-          <div class="label">Aug'25 to Till Date</div>
+          <div class="label" id="runningYearTotalLabel">Apr'26 to Till Date</div>
           <div class="stat-value" id="runningYearTotal">0</div>
         </div>
 
@@ -2736,18 +2736,18 @@ async function protectedExportToExcel(type) {
         return `
           <div style="background:#f0fdf4;border:1px solid #86efac;border-left:5px solid #22c55e;border-radius:10px;padding:22px 24px;margin-bottom:18px;">
             <div style="display:inline-block;background:#22c55e;color:#ffffff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:10px;">
-              ZERO DEFECT STATUS
+              ZERO DEFECT STATUS / NO LEAKAGE DETECTED
             </div>
             <div style="font-size:16px;font-weight:800;color:#15803d;line-height:1.4;margin-bottom:8px;">
-              <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage entries have been recorded in the AC Leakage Monitoring System for this month.
+              <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage detected for this month.
             </div>
             <div style="font-size:13px;color:#166534;line-height:1.6;">
-              During the reporting month of <b>${escapeHtmlLocal(monthLabel)}</b>, all production lines and shifts operated completely leak-free with <b>0 defect entries logged</b> for <b>${pName} (${lName})</b>.
+              During the reporting month of <b>${escapeHtmlLocal(monthLabel)}</b>, <b>0 defect entries logged</b> for <b>${pName} (${lName})</b> (No leakage detected).
             </div>
             <div style="margin-top:14px;padding-top:12px;border-top:1px solid #bbf7d0;display:flex;gap:18px;font-size:12px;color:#15803d;">
               <span><b>Plant:</b> ${pName}</span>
               <span><b>Location:</b> ${lName}</span>
-              <span><b>Monthly Incidents:</b> 0 (Clean Operation)</span>
+              <span><b>Monthly Status:</b> No leakage detected (0 Leaks)</span>
             </div>
           </div>
         `;
@@ -4327,9 +4327,11 @@ function updateStats() {
       const currentMonth = new Date(anchor);
       currentMonth.setDate(1);
       currentMonth.setHours(0,0,0,0);
+      const currentMonthEnd = new Date(currentMonth);
+      currentMonthEnd.setMonth(currentMonthEnd.getMonth() + 1);
       const thisMonthCount = sumQuantities(data.filter(d => {
         const ts = toDate(d.timestamp);
-        return ts && ts >= currentMonth;
+        return ts && ts >= currentMonth && ts < currentMonthEnd;
       }));
       
       // Calculate Avg Daily
@@ -4355,19 +4357,46 @@ function updateStats() {
         momSymbol = momChange >= 0 ? '↑' : '↓';
       }
       
-// Calculate Running Year (Aug'25 to Date)
-      const runningYearStart = new Date('2025-08-01T00:00:00');
+      // Calculate Financial Year (April 1 to Till Date) dynamically
+      const refDate = (anchor && anchor instanceof Date && !isNaN(anchor.getTime())) ? anchor : new Date();
+      const refYear = refDate.getFullYear();
+      const refMonth = refDate.getMonth(); // 0 = Jan, 3 = Apr
+      const fyStartYear = refMonth >= 3 ? refYear : refYear - 1;
+      const fyStartDate = new Date(fyStartYear, 3, 1, 0, 0, 0, 0); // April 1st 00:00:00
+      const fyStartShortYear = String(fyStartYear).slice(-2);
+      
       const runningYearTotal = sumQuantities(data.filter(d => {
         const ts = toDate(d.timestamp);
-        return ts && ts >= runningYearStart;
+        return ts && ts >= fyStartDate;
       }));
       
       // Update UI - ONLY elements that exist
       document.getElementById('todayLeakages').textContent = todayCount;
- document.getElementById('yesterdayTotal').textContent = lastWorkingDayCount;
+      document.getElementById('yesterdayTotal').textContent = lastWorkingDayCount;
       document.getElementById('avgDaily').textContent = avgDaily;
-      document.getElementById('thisMonthLeakages').textContent = thisMonthCount;
-      document.getElementById('lastMonthTotal').textContent = lastMonthCount;
+
+      // Current Month KPI card: if 0 data, show 3 rows: Title, '-', 'Not filled'
+      if (thisMonthCount === 0) {
+        document.getElementById('thisMonthLeakages').innerHTML = `
+          <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
+          <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+        `;
+      } else {
+        document.getElementById('thisMonthLeakages').textContent = thisMonthCount;
+      }
+
+      // Previous Month KPI card: if 0 data, show "No leakage detected"
+      if (lastMonthCount === 0) {
+        document.getElementById('lastMonthTotal').innerHTML = '<span style="font-size:13px;font-weight:800;line-height:1.2;display:block;">No leakage detected</span>';
+      } else {
+        document.getElementById('lastMonthTotal').textContent = lastMonthCount;
+      }
+
+      const runningYearLabelEl = document.getElementById('runningYearTotalLabel');
+      if (runningYearLabelEl) {
+        runningYearLabelEl.textContent = `Apr'${fyStartShortYear} to Till Date`;
+      }
+
       document.getElementById('runningYearTotal').textContent = runningYearTotal;
       document.getElementById('momChange').textContent = momSymbol + ' ' + Math.abs(momChange) + '%';
     }

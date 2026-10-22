@@ -1354,18 +1354,18 @@ function buildSinglePlantSectionHtml_(grp, monthLabel, isMultiPlant) {
     return [
       '<div style="background:#f0fdf4;border:1px solid #86efac;border-left:5px solid #22c55e;border-radius:10px;padding:22px 24px;margin-bottom:18px;">',
       '  <div style="display:inline-block;background:#22c55e;color:#ffffff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:10px;">',
-      '    ZERO DEFECT STATUS',
+      '    ZERO DEFECT STATUS / NO LEAKAGE DETECTED',
       '  </div>',
       '  <div style="font-size:16px;font-weight:800;color:#15803d;line-height:1.4;margin-bottom:8px;">',
-      '    <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage entries have been recorded in the AC Leakage Monitoring System for this month.',
+      '    <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage detected for this month.',
       '  </div>',
       '  <div style="font-size:13px;color:#166534;line-height:1.6;">',
-      '    During the reporting month of <b>' + escapeHtml_(monthLabel) + '</b>, all production lines and shifts operated completely leak-free with <b>0 defect entries logged</b> for <b>' + plantName + ' (' + locationName + ')</b>.',
+      '    During the reporting month of <b>' + escapeHtml_(monthLabel) + '</b>, <b>0 defect entries logged</b> for <b>' + plantName + ' (' + locationName + ')</b> (No leakage detected).',
       '  </div>',
       '  <div style="margin-top:14px;padding-top:12px;border-top:1px solid #bbf7d0;display:flex;gap:18px;font-size:12px;color:#15803d;">',
       '    <span><b>Plant:</b> ' + plantName + '</span>',
       '    <span><b>Location:</b> ' + locationName + '</span>',
-      '    <span><b>Monthly Incidents:</b> 0 (Clean Operation)</span>',
+      '    <span><b>Monthly Status:</b> No leakage detected (0 Leaks)</span>',
       '  </div>',
       '</div>'
     ].join('\n');
