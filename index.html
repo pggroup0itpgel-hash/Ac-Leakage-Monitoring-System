@@ -4352,14 +4352,14 @@ function updateStats() {
             plantsInLoc = Array.from(new Set(fromData));
           }
           if (filterLocNorm === 'pune' && !plantsInLoc.length) {
-            plantsInLoc = ['Plant-2', 'PGTL', 'NGM'];
+            plantsInLoc = ['PGTL', 'NGM'];
           }
           list = plantsInLoc
             .filter((p) => canViewPlant(p))
             .map((p) => ({ location: filterLocNorm, locationLabel: locKey, plant: canonicalPlantName(p) }))
-            .filter((x) => x.plant);
+            .filter((x) => x.plant && !(x.location === 'pune' && x.plant === 'Plant-2'));
         } else if (isPuneScoped) {
-          list = ['Plant-2', 'PGTL', 'NGM'].map((p) => ({ location: 'pune', locationLabel: 'Pune', plant: p }));
+          list = ['PGTL', 'NGM'].map((p) => ({ location: 'pune', locationLabel: 'Pune', plant: p }));
         } else if (isSingleLocationScoped) {
           const scopedLocRaw = String(allowedLocs[0] || '').trim();
           const scopedLoc = canonicalLocationName(scopedLocRaw) || 'pune';
@@ -4451,7 +4451,7 @@ function updateStats() {
               count
             };
           })
-          .filter((x) => x.plant);
+          .filter((x) => x.plant && !(x.location === 'pune' && x.plant === 'Plant-2'));
 
         if (!filterPlantNorm) {
           displayPlants.sort((a, b) => b.count - a.count || String(a.plant).localeCompare(String(b.plant)));
