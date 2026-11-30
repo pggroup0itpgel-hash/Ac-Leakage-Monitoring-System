@@ -563,8 +563,26 @@
 
       <!-- Row 3: 6-Month Trend + Top Contributors (2 columns - 300px height) -->
       <div class="chart-grid-2">
-        <div class="chart-container">
-          <h3>📊 6-Month Leakage Trend</h3>
+        <div class="chart-container" id="trendChartContainer" style="height:auto; min-height:300px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+            <h3 id="trendChartTitle" style="margin:0; font-size:13px; color:#333; font-weight:700;">📊 6-Month Leakage Trend</h3>
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+              <span style="font-size:11px; font-weight:700; color:#475569;">Mode:</span>
+              <select id="trendChartMode" onchange="onTrendChartModeChange()" style="font-size:11px; padding:3px 8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-weight:600; color:#1e293b; cursor:pointer;">
+                <option value="6month">📈 6-Month Trend</option>
+                <option value="date_compare">📅 Date-wise Comparison (2 Dates)</option>
+                <option value="date_range">📆 Date Range (Between 2 Dates)</option>
+                <option value="month_compare">🗓️ Month-wise Comparison (2 Months)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Dynamic Controls Bar for Comparison Inputs -->
+          <div id="trendComparisonControls" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid #e2e8f0; padding:6px 10px; border-radius:8px; margin-bottom:8px; font-size:11px;">
+            <div id="trendCompInputs" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"></div>
+            <div id="trendCompSummary" style="font-weight:700; color:#334155;"></div>
+          </div>
+
           <div class="chart-wrapper"><canvas id="sixMonthTrendChart"></canvas></div>
         </div>
 
@@ -4764,19 +4782,89 @@ function updateStats() {
       dashboardCharts.odu.update();
     }
 
-    function updateSixMonthTrendChart() {
+    function toLocalDateISOString(d) {
+      if (!d) return '';
+      const yr = d.getFullYear();
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const da = String(d.getDate()).padStart(2, '0');
+      return `${yr}-${mo}-${da}`;
+    }
+
+    function rebuildSixMonthChart(type, chartData, customOptions = {}) {
+      if (dashboardCharts.sixMonth) {
+        dashboardCharts.sixMonth.destroy();
+      }
+      const canvasEl = document.getElementById('sixMonthTrendChart');
+      if (!canvasEl) return;
+      const ctx = canvasEl.getContext('2d');
+
+      const isBar = (type === 'bar');
+      const baseOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: true,
+            position: 'top',
+            labels: { font: { size: 11, weight: '600' }, boxWidth: 14 }
+          },
+          datalabels: {
+            display: true,
+            align: 'top',
+            anchor: 'end',
+            color: '#334155',
+            font: { weight: '700', size: 11 },
+            formatter: (v) => (v > 0 ? v : (isBar ? '' : '0'))
+          },
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+            padding: 8,
+            titleFont: { size: 12, weight: '700' },
+            bodyFont: { size: 11 }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { font: { size: 11, weight: '600' } },
+            grid: { display: false }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { font: { size: 11 } },
+            title: { display: true, text: 'Number of Leakages', font: { size: 11, weight: '600' } },
+            grid: { color: 'rgba(0,0,0,0.05)' }
+          }
+        }
+      };
+
+      const finalOptions = Object.assign({}, baseOptions, customOptions);
+      if (customOptions.plugins) {
+        finalOptions.plugins = Object.assign({}, baseOptions.plugins, customOptions.plugins);
+      }
+      if (customOptions.scales) {
+        finalOptions.scales = Object.assign({}, baseOptions.scales, customOptions.scales);
+      }
+
+      dashboardCharts.sixMonth = new Chart(ctx, {
+        type: type,
+        data: chartData,
+        options: finalOptions
+      });
+    }
+
+    function renderSixMonthStandardTrend() {
       const data = getFilteredData();
       const months = getLastNMonths(6);
       const labels = months.map(d => d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }));
       const now = new Date();
-      
+
       const counts = months.map((month, index) => {
         const monthStart = new Date(month);
         monthStart.setHours(0, 0, 0, 0);
-        
+
         let monthEnd;
         const isCurrentMonth = (index === months.length - 1);
-        
         if (isCurrentMonth) {
           monthEnd = new Date(now);
         } else {
@@ -4784,18 +4872,338 @@ function updateStats() {
           monthEnd.setMonth(monthEnd.getMonth() + 1);
           monthEnd.setHours(0, 0, 0, 0);
         }
-        
-        const count = sumQuantities(data.filter(item => {
+
+        return sumQuantities(data.filter(item => {
           const ts = toDate(item.timestamp);
           if (!ts) return false;
           return ts >= monthStart && ts <= monthEnd;
         }));
-        return count;
       });
 
-      dashboardCharts.sixMonth.data.labels = labels;
-      dashboardCharts.sixMonth.data.datasets[0].data = counts;
-      dashboardCharts.sixMonth.update();
+      const summaryEl = document.getElementById('trendCompSummary');
+      if (summaryEl) summaryEl.innerHTML = '';
+
+      rebuildSixMonthChart('line', {
+        labels: labels,
+        datasets: [{
+          label: 'Leakages',
+          data: counts,
+          borderColor: '#9C27B0',
+          backgroundColor: 'rgba(156,39,176,0.15)',
+          tension: 0.35,
+          borderWidth: 3,
+          pointBackgroundColor: '#9C27B0',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2,
+          pointRadius: 5,
+          fill: true
+        }]
+      });
+    }
+
+    function onTrendChartModeChange() {
+      const mode = document.getElementById('trendChartMode')?.value || '6month';
+      const controlsBar = document.getElementById('trendComparisonControls');
+      const inputsArea = document.getElementById('trendCompInputs');
+      const titleEl = document.getElementById('trendChartTitle');
+      const summaryEl = document.getElementById('trendCompSummary');
+
+      if (!controlsBar || !inputsArea) return;
+
+      const now = new Date();
+      const todayStr = toLocalDateISOString(now);
+      const sevenDaysAgo = new Date(now);
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const sevenDaysAgoStr = toLocalDateISOString(sevenDaysAgo);
+      const thirtyDaysAgo = new Date(now);
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      const thirtyDaysAgoStr = toLocalDateISOString(thirtyDaysAgo);
+
+      const thisMonthStr = todayStr.slice(0, 7);
+      const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevMonthStr = toLocalDateISOString(prevMonth).slice(0, 7);
+
+      if (mode === '6month') {
+        controlsBar.style.display = 'none';
+        if (titleEl) titleEl.textContent = '📊 6-Month Leakage Trend';
+        renderSixMonthStandardTrend();
+        return;
+      }
+
+      controlsBar.style.display = 'flex';
+
+      if (mode === 'date_compare') {
+        if (titleEl) titleEl.textContent = '📊 Date-wise Comparison (2 Dates)';
+        inputsArea.innerHTML = `
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;color:#7b1fa2;">Date 1:</span>
+            <input type="date" id="trendDate1" value="${sevenDaysAgoStr}" onchange="renderTrendComparison()" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;font-weight:600;">
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;color:#00838f;">Date 2:</span>
+            <input type="date" id="trendDate2" value="${todayStr}" onchange="renderTrendComparison()" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;font-weight:600;">
+          </div>
+          <button type="button" onclick="renderTrendComparison()" class="btn btn-sm" style="padding:2px 8px;font-size:11px;background:#6366f1;color:#fff;border:none;border-radius:4px;cursor:pointer;">Compare</button>
+        `;
+      } else if (mode === 'date_range') {
+        if (titleEl) titleEl.textContent = '📊 Date Range Trend (Between 2 Dates)';
+        inputsArea.innerHTML = `
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;color:#334155;">From:</span>
+            <input type="date" id="trendRangeFrom" value="${thirtyDaysAgoStr}" onchange="renderTrendComparison()" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;font-weight:600;">
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;color:#334155;">To:</span>
+            <input type="date" id="trendRangeTo" value="${todayStr}" onchange="renderTrendComparison()" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;font-weight:600;">
+          </div>
+          <button type="button" onclick="renderTrendComparison()" class="btn btn-sm" style="padding:2px 8px;font-size:11px;background:#6366f1;color:#fff;border:none;border-radius:4px;cursor:pointer;">View</button>
+        `;
+      } else if (mode === 'month_compare') {
+        if (titleEl) titleEl.textContent = '📊 Month-wise Comparison (2 Months)';
+        inputsArea.innerHTML = `
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;color:#5e35b1;">Month 1:</span>
+            <input type="month" id="trendMonth1" value="${prevMonthStr}" onchange="renderTrendComparison()" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;font-weight:600;">
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-weight:700;color:#e64a19;">Month 2:</span>
+            <input type="month" id="trendMonth2" value="${thisMonthStr}" onchange="renderTrendComparison()" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;font-weight:600;">
+          </div>
+          <button type="button" onclick="renderTrendComparison()" class="btn btn-sm" style="padding:2px 8px;font-size:11px;background:#6366f1;color:#fff;border:none;border-radius:4px;cursor:pointer;">Compare</button>
+        `;
+      }
+
+      renderTrendComparison();
+    }
+
+    function renderTrendComparison() {
+      const mode = document.getElementById('trendChartMode')?.value || '6month';
+      if (mode === '6month') {
+        renderSixMonthStandardTrend();
+        return;
+      }
+
+      const data = getFilteredData();
+      const summaryEl = document.getElementById('trendCompSummary');
+
+      if (mode === 'date_compare') {
+        const d1Input = document.getElementById('trendDate1');
+        const d2Input = document.getElementById('trendDate2');
+        if (!d1Input || !d2Input) return;
+
+        const d1Str = d1Input.value;
+        const d2Str = d2Input.value;
+
+        if (!d1Str || !d2Str) {
+          if (summaryEl) summaryEl.innerHTML = '<span style="color:#e11d48;">Please select both dates</span>';
+          return;
+        }
+
+        const d1Items = data.filter(item => {
+          const ts = toDate(item.timestamp);
+          return ts && toLocalDateISOString(ts) === d1Str;
+        });
+        const d2Items = data.filter(item => {
+          const ts = toDate(item.timestamp);
+          return ts && toLocalDateISOString(ts) === d2Str;
+        });
+
+        const d1Total = sumQuantities(d1Items);
+        const d2Total = sumQuantities(d2Items);
+
+        const d1Crit = sumQuantities(d1Items.filter(x => x.severity === 'Critical'));
+        const d2Crit = sumQuantities(d2Items.filter(x => x.severity === 'Critical'));
+        const d1Maj = sumQuantities(d1Items.filter(x => x.severity === 'Major'));
+        const d2Maj = sumQuantities(d2Items.filter(x => x.severity === 'Major'));
+        const d1Min = sumQuantities(d1Items.filter(x => x.severity === 'Minor'));
+        const d2Min = sumQuantities(d2Items.filter(x => x.severity === 'Minor'));
+
+        const d1Rew = sumQuantities(d1Items.filter(x => x.action === 'Rework'));
+        const d2Rew = sumQuantities(d2Items.filter(x => x.action === 'Rework'));
+        const d1Scrap = sumQuantities(d1Items.filter(x => x.action === 'Scrap'));
+        const d2Scrap = sumQuantities(d2Items.filter(x => x.action === 'Scrap'));
+
+        const diff = d2Total - d1Total;
+        const pct = d1Total > 0 ? Math.abs((diff / d1Total) * 100).toFixed(1) : 0;
+        let badgeHtml = '';
+        if (diff < 0) {
+          badgeHtml = `<span style="background:#dcfce7;color:#15803d;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">🟢 ${d1Total} ➔ ${d2Total} (${diff} / ${pct}% ↓ Reduced)</span>`;
+        } else if (diff > 0) {
+          badgeHtml = `<span style="background:#fee2e2;color:#b91c1c;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">🔴 ${d1Total} ➔ ${d2Total} (+${diff} / +${pct}% ↑ Increased)</span>`;
+        } else {
+          badgeHtml = `<span style="background:#f1f5f9;color:#475569;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">⚪ ${d1Total} = ${d2Total} (No Change)</span>`;
+        }
+        if (summaryEl) summaryEl.innerHTML = badgeHtml;
+
+        const d1Label = new Date(d1Str + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        const d2Label = new Date(d2Str + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+        rebuildSixMonthChart('bar', {
+          labels: ['Total', 'Critical', 'Major', 'Minor', 'Rework', 'Scrap'],
+          datasets: [
+            {
+              label: `Date 1 (${d1Label}): ${d1Total}`,
+              data: [d1Total, d1Crit, d1Maj, d1Min, d1Rew, d1Scrap],
+              backgroundColor: 'rgba(156, 39, 176, 0.75)',
+              borderColor: '#7B1FA2',
+              borderWidth: 1.5,
+              borderRadius: 5
+            },
+            {
+              label: `Date 2 (${d2Label}): ${d2Total}`,
+              data: [d2Total, d2Crit, d2Maj, d2Min, d2Rew, d2Scrap],
+              backgroundColor: 'rgba(0, 172, 193, 0.75)',
+              borderColor: '#00838F',
+              borderWidth: 1.5,
+              borderRadius: 5
+            }
+          ]
+        });
+
+      } else if (mode === 'date_range') {
+        const fromInput = document.getElementById('trendRangeFrom');
+        const toInput = document.getElementById('trendRangeTo');
+        if (!fromInput || !toInput) return;
+
+        const fStr = fromInput.value;
+        const tStr = toInput.value;
+        if (!fStr || !tStr) {
+          if (summaryEl) summaryEl.innerHTML = '<span style="color:#e11d48;">Please select both dates</span>';
+          return;
+        }
+
+        const fDate = new Date(fStr + 'T00:00:00');
+        const tDate = new Date(tStr + 'T23:59:59');
+
+        if (fDate > tDate) {
+          if (summaryEl) summaryEl.innerHTML = '<span style="color:#e11d48;">"From" must be before "To"</span>';
+          return;
+        }
+
+        const days = [];
+        const labels = [];
+        const cur = new Date(fDate);
+        while (cur <= tDate) {
+          const iso = toLocalDateISOString(cur);
+          days.push(iso);
+          labels.push(cur.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+          cur.setDate(cur.getDate() + 1);
+        }
+
+        const counts = days.map(isoDay => {
+          return sumQuantities(data.filter(item => {
+            const ts = toDate(item.timestamp);
+            return ts && toLocalDateISOString(ts) === isoDay;
+          }));
+        });
+
+        const totalInRange = counts.reduce((a, b) => a + b, 0);
+        const avgPerDay = days.length > 0 ? (totalInRange / days.length).toFixed(1) : 0;
+        const maxDay = Math.max(...counts, 0);
+
+        if (summaryEl) {
+          summaryEl.innerHTML = `<span style="background:#e0e7ff;color:#3730a3;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">📊 Total: ${totalInRange} | Avg: ${avgPerDay}/day | Peak: ${maxDay}</span>`;
+        }
+
+        rebuildSixMonthChart('line', {
+          labels: labels,
+          datasets: [{
+            label: `Daily Leakages (${fStr} to ${tStr})`,
+            data: counts,
+            borderColor: '#4F46E5',
+            backgroundColor: 'rgba(79, 70, 229, 0.12)',
+            tension: 0.25,
+            borderWidth: 2.5,
+            pointBackgroundColor: '#4F46E5',
+            pointRadius: days.length > 25 ? 2.5 : 4.5,
+            fill: true
+          }]
+        });
+
+      } else if (mode === 'month_compare') {
+        const m1Input = document.getElementById('trendMonth1');
+        const m2Input = document.getElementById('trendMonth2');
+        if (!m1Input || !m2Input) return;
+
+        const m1Str = m1Input.value;
+        const m2Str = m2Input.value;
+        if (!m1Str || !m2Str) {
+          if (summaryEl) summaryEl.innerHTML = '<span style="color:#e11d48;">Please select both months</span>';
+          return;
+        }
+
+        const m1Items = data.filter(item => {
+          const ts = toDate(item.timestamp);
+          return ts && toLocalDateISOString(ts).slice(0, 7) === m1Str;
+        });
+        const m2Items = data.filter(item => {
+          const ts = toDate(item.timestamp);
+          return ts && toLocalDateISOString(ts).slice(0, 7) === m2Str;
+        });
+
+        const m1Total = sumQuantities(m1Items);
+        const m2Total = sumQuantities(m2Items);
+
+        const m1Crit = sumQuantities(m1Items.filter(x => x.severity === 'Critical'));
+        const m2Crit = sumQuantities(m2Items.filter(x => x.severity === 'Critical'));
+        const m1Maj = sumQuantities(m1Items.filter(x => x.severity === 'Major'));
+        const m2Maj = sumQuantities(m2Items.filter(x => x.severity === 'Major'));
+        const m1Min = sumQuantities(m1Items.filter(x => x.severity === 'Minor'));
+        const m2Min = sumQuantities(m2Items.filter(x => x.severity === 'Minor'));
+
+        const m1Rew = sumQuantities(m1Items.filter(x => x.action === 'Rework'));
+        const m2Rew = sumQuantities(m2Items.filter(x => x.action === 'Rework'));
+        const m1Scrap = sumQuantities(m1Items.filter(x => x.action === 'Scrap'));
+        const m2Scrap = sumQuantities(m2Items.filter(x => x.action === 'Scrap'));
+
+        const diff = m2Total - m1Total;
+        const pct = m1Total > 0 ? Math.abs((diff / m1Total) * 100).toFixed(1) : 0;
+        let badgeHtml = '';
+        if (diff < 0) {
+          badgeHtml = `<span style="background:#dcfce7;color:#15803d;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">🟢 ${m1Total} ➔ ${m2Total} (${diff} / ${pct}% ↓ Improved)</span>`;
+        } else if (diff > 0) {
+          badgeHtml = `<span style="background:#fee2e2;color:#b91c1c;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">🔴 ${m1Total} ➔ ${m2Total} (+${diff} / +${pct}% ↑ Increased)</span>`;
+        } else {
+          badgeHtml = `<span style="background:#f1f5f9;color:#475569;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;">⚪ ${m1Total} = ${m2Total} (No Change)</span>`;
+        }
+        if (summaryEl) summaryEl.innerHTML = badgeHtml;
+
+        const m1Date = new Date(m1Str + '-01T00:00:00');
+        const m2Date = new Date(m2Str + '-01T00:00:00');
+        const m1Label = m1Date.toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+        const m2Label = m2Date.toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+
+        rebuildSixMonthChart('bar', {
+          labels: ['Total', 'Critical', 'Major', 'Minor', 'Rework', 'Scrap'],
+          datasets: [
+            {
+              label: `Month 1 (${m1Label}): ${m1Total}`,
+              data: [m1Total, m1Crit, m1Maj, m1Min, m1Rew, m1Scrap],
+              backgroundColor: 'rgba(126, 87, 194, 0.75)',
+              borderColor: '#5E35B1',
+              borderWidth: 1.5,
+              borderRadius: 5
+            },
+            {
+              label: `Month 2 (${m2Label}): ${m2Total}`,
+              data: [m2Total, m2Crit, m2Maj, m2Min, m2Rew, m2Scrap],
+              backgroundColor: 'rgba(255, 112, 67, 0.75)',
+              borderColor: '#E64A19',
+              borderWidth: 1.5,
+              borderRadius: 5
+            }
+          ]
+        });
+      }
+    }
+
+    function updateSixMonthTrendChart() {
+      const mode = document.getElementById('trendChartMode')?.value || '6month';
+      if (mode !== '6month') {
+        renderTrendComparison();
+      } else {
+        renderSixMonthStandardTrend();
+      }
     }
 
     function updateTopContributorsChart() {
