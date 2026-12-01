@@ -799,12 +799,12 @@
             </label>
           </div>
           <p class="muted" style="margin-bottom:12px">
-            Automatically compiles and sends a plant-wise monthly leakage performance report on the 1st of every month at 8:00 AM.
+            Automatically compiles and sends a plant-wise monthly leakage performance report on the 1st of every month at 12:00 AM (Midnight IST).
           </p>
 
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px">
-            <h5 style="margin:0 0 8px 0;font-size:13px;color:#334155">🌐 Global Default Recipients (Applied if plant-specific is not set)</h5>
-            <div class="row" style="grid-template-columns:1fr 1fr;margin-bottom:8px">
+            <h5 style="margin:0 0 8px 0;font-size:13px;color:#334155">🌐 Global Default Recipients &amp; Schedule (Applied if plant-specific is not set)</h5>
+            <div class="row" style="grid-template-columns:1fr 1fr 180px;margin-bottom:8px">
               <div>
                 <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Primary Recipient (To):</label>
                 <input id="monthlyDefaultTo" type="text" placeholder="e.g. verify.software2040@pgel.in">
@@ -813,8 +813,18 @@
                 <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">CC Recipients (Carbon Copy):</label>
                 <input id="monthlyDefaultCc" type="text" placeholder="e.g. quality@pgel.in, admin@pgel.in">
               </div>
+              <div>
+                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">1st of Month Time (IST):</label>
+                <select id="monthlySendHour">
+                  <option value="0">12:00 AM (Midnight)</option>
+                  <option value="1">01:00 AM</option>
+                  <option value="6">06:00 AM</option>
+                  <option value="8">08:00 AM</option>
+                  <option value="9">09:00 AM</option>
+                </select>
+              </div>
             </div>
-            <div style="font-size:11px;color:#64748b">Separate multiple email addresses with commas.</div>
+            <div style="font-size:11px;color:#64748b">Separate multiple email addresses with commas. Auto-trigger compiles previous month data in IST.</div>
           </div>
 
           <div class="settings-block" style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px">
@@ -2552,16 +2562,31 @@ async function protectedExportToExcel(type) {
         defaultTo: 'verify.software2040@pgel.in',
         defaultCc: '',
         locationRoutes: {},
-        plantRoutes: {}
+        plantRoutes: {},
+        sendDayOfMonth: 1,
+        sendHour: 0
       };
 
       const enEl = document.getElementById('monthlyAutoReportEnabled');
       const toEl = document.getElementById('monthlyDefaultTo');
       const ccEl = document.getElementById('monthlyDefaultCc');
+      const hourEl = document.getElementById('monthlySendHour');
 
       if (enEl) enEl.checked = settings.enabled !== false;
       if (toEl) toEl.value = settings.defaultTo || '';
       if (ccEl) ccEl.value = settings.defaultCc || '';
+      if (hourEl) {
+        const h = (settings.sendHour !== undefined && settings.sendHour !== null && Number.isFinite(Number(settings.sendHour)))
+          ? String(Number(settings.sendHour))
+          : '0';
+        if (!Array.from(hourEl.options).some(opt => opt.value === h)) {
+          const opt = document.createElement('option');
+          opt.value = h;
+          opt.textContent = `${h.padStart(2, '0')}:00`;
+          hourEl.appendChild(opt);
+        }
+        hourEl.value = h;
+      }
 
       renderMonthlyPlantRoutesTable();
       loadEmailActivityLogs();
@@ -2687,15 +2712,20 @@ async function protectedExportToExcel(type) {
       const enabled = enEl ? enEl.checked : true;
       const defaultTo = String(document.getElementById('monthlyDefaultTo')?.value || '').trim();
       const defaultCc = String(document.getElementById('monthlyDefaultCc')?.value || '').trim();
+      const hourEl = document.getElementById('monthlySendHour');
+      const parsedHour = hourEl ? Number(hourEl.value) : 0;
+      const sendHour = Number.isFinite(parsedHour) ? parsedHour : 0;
 
       APP_STATE.config = APP_STATE.config || {};
       APP_STATE.config.monthlyReportSettings = APP_STATE.config.monthlyReportSettings || {};
       APP_STATE.config.monthlyReportSettings.enabled = enabled;
       if (defaultTo) APP_STATE.config.monthlyReportSettings.defaultTo = defaultTo;
       APP_STATE.config.monthlyReportSettings.defaultCc = defaultCc;
+      APP_STATE.config.monthlyReportSettings.sendDayOfMonth = 1;
+      APP_STATE.config.monthlyReportSettings.sendHour = sendHour;
 
       try {
-        await otpRequest('saveMonthlyReportSettings', {
+        const res = await otpRequest('saveMonthlyReportSettings', {
           actorEmail: APP_STATE.user?.email || 'admin@system',
           settings: APP_STATE.config.monthlyReportSettings
         });
@@ -2705,7 +2735,10 @@ async function protectedExportToExcel(type) {
           } catch (_) {}
         }
         if (showNoticeMsg) {
-          showNotice('Monthly auto-report email settings saved to Google Sheet successfully.', 'success');
+          const trigNote = (res && res.trigger && res.trigger.ok)
+            ? ` Trigger active (${res.trigger.sendHour === 0 ? '12:00 AM IST' : res.trigger.sendHour + ':00 IST'}).`
+            : '';
+          showNotice('Monthly auto-report email settings saved to Google Sheet successfully.' + trigNote, 'success');
         }
       } catch (e) {
         showNotice('Failed to save email settings: ' + (e.message || 'unknown'), 'error');
@@ -3335,6 +3368,9 @@ async function protectedExportToExcel(type) {
           doc.open();
           doc.write(res.html);
           doc.close();
+          if (subEl && res.totalLeaks !== undefined) {
+            subEl.textContent = `Total Leaks in Period: ${res.totalLeaks} | Formatted HTML Quality Email`;
+          }
         }
       } catch (e) {
         console.log('Preview rendered with local generator.');
@@ -3451,7 +3487,7 @@ async function protectedExportToExcel(type) {
 
         if (res.ok) {
           const sent = res.sentCount || 0;
-          const details = (res.results || []).map(r => `${r.plant} (${r.location || 'Pune'}): ${r.status === 'sent' ? '✅ Sent to ' + r.to : '⚠️ ' + (r.reason || r.error)}`).join(' | ');
+          const details = (res.results || []).map(r => `${r.plants || r.plant || 'All'}${r.plants ? '' : ' (' + (r.location || 'Pune') + ')'}: ${r.status === 'sent' ? '✅ Sent to ' + r.to : '⚠️ ' + (r.reason || r.error)}`).join(' | ');
           msgEl.style.background = '#dcfce7';
           msgEl.style.color = '#15803d';
           msgEl.innerHTML = `<b>Success!</b> Sent ${sent} report(s) for <b>${res.month || monthLabel}</b>.<br><span style="font-size:11px">${details}</span>`;
@@ -3509,8 +3545,11 @@ async function protectedExportToExcel(type) {
 
     async function installAppsScriptMonthlyTrigger() {
       try {
-        const res = await otpRequest('setupMonthlyTrigger', {});
-        showNotice(res.message || 'Apps Script monthly trigger active for 1st of every month.', 'success');
+        const hourEl = document.getElementById('monthlySendHour');
+        const parsedHour = hourEl ? Number(hourEl.value) : 0;
+        const sendHour = Number.isFinite(parsedHour) ? parsedHour : 0;
+        const res = await otpRequest('setupMonthlyTrigger', { sendDayOfMonth: 1, sendHour: sendHour });
+        showNotice(res.message || 'Apps Script monthly trigger active for 1st of every month at 12:00 AM IST.', 'success');
       } catch (e) {
         showNotice('Apps Script trigger: ' + (e.message || 'Please redeploy Apps Script.'), 'info');
       }

@@ -13,6 +13,7 @@ const BOOTSTRAP_IT_ADMIN_EMAILS = ['verify.software2040@pgel.in'];
 // OTP emails are sent FROM this address (requires Gmail "Send mail as" on script owner, or deploy as this user).
 const DEFAULT_OTP_SENDER_EMAIL = 'verify.software2040@pgel.in';
 const DEFAULT_OTP_SENDER_NAME = 'AC Leakage Monitoring';
+const FIREBASE_RTDB_URL = 'https://ac-leakage-monitor-418ed-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 const TAB = {
   activity: 'activity_logs',
@@ -51,7 +52,7 @@ function doPost(e) {
     else if (action === 'saveMonthlyReportSettings') result = saveMonthlyReportSettings_(payload);
     else if (action === 'previewMonthlyReport') result = previewMonthlyReport_(payload);
     else if (action === 'sendMonthlyReports') result = sendMonthlyPlantLeakageReports(payload);
-    else if (action === 'setupMonthlyTrigger') result = setupMonthlyReportTrigger_();
+    else if (action === 'setupMonthlyTrigger') result = setupMonthlyReportTrigger_(payload);
     else if (action === 'applySetupSheet') result = applySetupSheet_(payload);
     else if (action === 'getStatus') result = getStatus_(payload);
     else throw new Error('Unsupported action: ' + action);
@@ -919,45 +920,156 @@ function getActivityLogs_(payload) {
   return { logs: rows };
 }
 
-function getDefectReports_(payload) {
-  const limit = Math.max(1, Math.min(2000, Number(payload.limit || 1000)));
+function readSheetDefectRows_(maxRows) {
   const sh = ensureTab_(TAB.reports, ['timestamp', 'plant', 'location', 'line', 'type', 'defectType', 'joint', 'severity', 'shift', 'action', 'operatorName', 'reportedBy', 'quantity', 'rawJson']);
   const values = sh.getDataRange().getValues();
   const out = [];
-  for (let i = values.length - 1; i >= 1 && out.length < limit; i--) {
+  const cap = maxRows && maxRows > 0 ? maxRows : values.length;
+  for (let i = values.length - 1; i >= 1 && out.length < cap; i--) {
+    let rawObj = {};
+    try {
+      rawObj = JSON.parse(String(values[i][13] || '{}')) || {};
+    } catch (_) {
+      rawObj = {};
+    }
     let qty = Number(values[i][12]);
     if (!Number.isFinite(qty) || qty <= 0) {
       // Old rows: column 13 holds rawJson (pre-fix layout had no quantity column)
       try {
         const raw1 = JSON.parse(String(values[i][12] || '{}'));
         qty = Number(raw1.quantity);
+        if (!Object.keys(rawObj).length && raw1 && typeof raw1 === 'object') rawObj = raw1;
       } catch (_) {}
     }
     if (!Number.isFinite(qty) || qty <= 0) {
-      // New rows: column 14 holds rawJson
-      try {
-        const raw2 = JSON.parse(String(values[i][13] || '{}'));
-        qty = Number(raw2.quantity);
-      } catch (_) {}
+      qty = Number(rawObj.quantity);
     }
     if (!Number.isFinite(qty) || qty <= 0) qty = 1;
+
+    const rawTs = values[i][0] || rawObj.timestamp || '';
+    const parsedTs = parseRecordDate_(rawTs);
+    const isoTs = parsedTs ? parsedTs.toISOString() : String(rawTs || '');
+
     out.push({
-      timestamp: values[i][0] ? new Date(values[i][0]).toISOString() : '',
-      plant: String(values[i][1] || ''),
-      location: String(values[i][2] || ''),
-      productionLine: String(values[i][3] || ''),
-      type: String(values[i][4] || ''),
-      defectType: String(values[i][5] || ''),
-      joint: String(values[i][6] || ''),
-      severity: String(values[i][7] || ''),
-      shift: String(values[i][8] || ''),
-      action: String(values[i][9] || ''),
-      operatorName: String(values[i][10] || ''),
-      reportedBy: String(values[i][11] || ''),
+      timestamp: isoTs,
+      plant: String(values[i][1] || rawObj.plant || '').trim(),
+      location: String(values[i][2] || rawObj.location || '').trim(),
+      productionLine: String(values[i][3] || rawObj.productionLine || rawObj.line || '').trim(),
+      type: String(values[i][4] || rawObj.type || '').trim(),
+      defectType: String(values[i][5] || rawObj.defectType || '').trim(),
+      joint: String(values[i][6] || rawObj.joint || '').trim(),
+      severity: String(values[i][7] || rawObj.severity || '').trim(),
+      shift: String(values[i][8] || rawObj.shift || '').trim(),
+      action: String(values[i][9] || rawObj.action || '').trim(),
+      operatorName: String(values[i][10] || rawObj.operatorName || '').trim(),
+      reportedBy: String(values[i][11] || rawObj.reportedBy || '').trim(),
       quantity: qty
     });
   }
-  return { reports: out };
+  return out;
+}
+
+function getDefectReports_(payload) {
+  payload = payload || {};
+  const limit = Math.max(1, Math.min(5000, Number(payload.limit || 1000)));
+  return { reports: readSheetDefectRows_(limit) };
+}
+
+function getFirebaseRtdbBaseUrl_() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = String(props.getProperty('FIREBASE_RTDB_URL') || FIREBASE_RTDB_URL || '').trim();
+  return raw.replace(/\/+$/, '');
+}
+
+function normalizeFirebaseDefectRecord_(rec, fallbackPlant, fallbackLocation) {
+  rec = rec || {};
+  const qty = Number(rec.quantity);
+  return {
+    timestamp: rec.timestamp || rec.createdAt || '',
+    plant: canonicalPlantName_(rec.plant || fallbackPlant || 'PGTL'),
+    location: fallbackLocation || rec.location || 'Pune',
+    productionLine: String(rec.productionLine || rec.line || '').trim(),
+    type: String(rec.type || rec.unitType || rec.unit || '').trim(),
+    defectType: String(rec.defectType || '').trim(),
+    joint: String(rec.joint || rec.jointNo || '').trim(),
+    severity: String(rec.severity || '').trim(),
+    shift: String(rec.shift || '').trim(),
+    action: String(rec.action || '').trim(),
+    operatorName: String(rec.operatorName || '').trim(),
+    reportedBy: String(rec.reportedBy || '').trim(),
+    quantity: Number.isFinite(qty) && qty > 0 ? qty : 1
+  };
+}
+
+function fetchFirebaseJsonNode_(baseUrl, nodePath) {
+  const res = UrlFetchApp.fetch(baseUrl + '/' + nodePath + '.json', {
+    method: 'get',
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  if (code < 200 || code >= 300) {
+    throw new Error('Firebase HTTP ' + code + ' on ' + nodePath);
+  }
+  const text = res.getContentText() || 'null';
+  return JSON.parse(text);
+}
+
+function fetchFirebaseReports_() {
+  const baseUrl = getFirebaseRtdbBaseUrl_();
+  if (!baseUrl) {
+    return { ok: false, reports: [], error: 'FIREBASE_RTDB_URL not configured' };
+  }
+
+  try {
+    const out = [];
+    const legacy = fetchFirebaseJsonNode_(baseUrl, 'leakageReports');
+    if (legacy && typeof legacy === 'object') {
+      Object.keys(legacy).forEach(function(k) {
+        const entry = legacy[k];
+        if (!entry || typeof entry !== 'object') return;
+        // Business rule: all Firebase main dashboard data belongs to Pune scope.
+        out.push(normalizeFirebaseDefectRecord_(entry, entry.plant || 'PGTL', 'Pune'));
+      });
+    }
+
+    const segregated = fetchFirebaseJsonNode_(baseUrl, 'leakageReportsByPlant');
+    if (segregated && typeof segregated === 'object') {
+      Object.keys(segregated).forEach(function(plantKey) {
+        const plantReports = segregated[plantKey];
+        if (!plantReports || typeof plantReports !== 'object') return;
+        Object.keys(plantReports).forEach(function(k) {
+          const entry = plantReports[k];
+          if (!entry || typeof entry !== 'object') return;
+          // Business rule: all Firebase main dashboard data belongs to Pune scope.
+          out.push(normalizeFirebaseDefectRecord_(entry, entry.plant || plantKey, 'Pune'));
+        });
+      });
+    }
+
+    return { ok: true, reports: out };
+  } catch (err) {
+    Logger.log('fetchFirebaseReports_ error: ' + (err && err.message ? err.message : err));
+    return { ok: false, reports: [], error: err && err.message ? err.message : String(err) };
+  }
+}
+
+function getAllDefectReportsForReport_() {
+  const sheetReports = readSheetDefectRows_(0);
+  const fbRes = fetchFirebaseReports_();
+  if (!fbRes.ok) {
+    return sheetReports;
+  }
+
+  // Match dashboard logic: Pune is served from Firebase; non-Pune comes from Google Sheet.
+  const merged = fbRes.reports.slice();
+  sheetReports.forEach(function(r) {
+    if (canonicalLocationName_(r.location || 'Pune') === 'pune') return;
+    merged.push(Object.assign({}, r, {
+      plant: canonicalPlantName_(r.plant || ''),
+      location: String(r.location || '').trim()
+    }));
+  });
+  return merged;
 }
 
 function syncSettings_(payload) {
@@ -1134,6 +1246,67 @@ function applySetupSheet() {
 // MONTHLY PLANT-WISE AUTO REPORT SYSTEM
 // ==========================================
 
+function canonicalLocationName_(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const low = raw.toLowerCase();
+  if (low === 'pune') return 'pune';
+  if (low === 'supa') return 'supa';
+  return low;
+}
+
+function canonicalPlantName_(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const token = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (token === 'NGM') return 'NGM';
+  if (token === 'PGTL') return 'PGTL';
+  if (token.indexOf('PLANT2') === 0 || token === 'PLANTII') return 'Plant-2';
+  return raw;
+}
+
+function getIstNowParts_() {
+  const istMs = Date.now() + (330 * 60 * 1000);
+  const d = new Date(istMs);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    hour: d.getUTCHours()
+  };
+}
+
+function getIstMonthBounds_(targetYear, targetMonth) {
+  const startDate = new Date(Date.UTC(targetYear, targetMonth - 1, 1, 0, 0, 0, 0) - (330 * 60 * 1000));
+  const endDate = new Date(Date.UTC(targetYear, targetMonth, 1, 0, 0, 0, 0) - (330 * 60 * 1000) - 1);
+  return { startDate: startDate, endDate: endDate };
+}
+
+function resolveTargetMonthYearIst_(targetMonth, targetYear) {
+  const istNow = getIstNowParts_();
+  let m = Number(targetMonth);
+  let y = Number(targetYear);
+  if (!m || m < 1 || m > 12) {
+    if (istNow.month === 1) {
+      m = 12;
+      y = y || (istNow.year - 1);
+    } else {
+      m = istNow.month - 1;
+      y = y || istNow.year;
+    }
+  } else {
+    y = y || istNow.year;
+  }
+  return { month: m, year: y };
+}
+
+function parseScheduleHour_(rawVal, fallbackHour) {
+  if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') return fallbackHour;
+  const n = Number(rawVal);
+  if (!Number.isFinite(n) || n < 0 || n > 23) return fallbackHour;
+  return Math.floor(n);
+}
+
 function getMonthlyReportSettings_(payload) {
   const headers = ['Scope / Level', 'Target Name', 'To Email(s)', 'CC Email(s)', 'Key / System Code', 'Updated At'];
   const sh = ensureTab_(TAB.monthlySettings, headers);
@@ -1145,7 +1318,7 @@ function getMonthlyReportSettings_(payload) {
     locationRoutes: {},
     plantRoutes: {},
     sendDayOfMonth: 1,
-    sendHour: 8
+    sendHour: 0
   };
 
   for (let i = 1; i < values.length; i++) {
@@ -1169,10 +1342,15 @@ function getMonthlyReportSettings_(payload) {
       if (plant) settings.plantRoutes[plant] = { to: col2, cc: col3 };
     } else if (col0 === 'System' && col1.indexOf('Trigger') >= 0) {
       if (col4) settings.enabled = col4.toLowerCase() !== 'false';
-    } else if (col0 === 'Schedule' && col1.indexOf('Day') >= 0) {
-      if (col4) settings.sendDayOfMonth = Number(col4) || 1;
     } else if (col0 === 'Schedule' && col1.indexOf('Hour') >= 0) {
-      if (col4) settings.sendHour = Number(col4) || 8;
+      // Migrate legacy hardcoded 'Hour of Day (8 AM)' = '8' to 0 (12:00 AM midnight IST)
+      if (col1 === 'Hour of Day (8 AM)' && col4 === '8') {
+        settings.sendHour = 0;
+      } else {
+        settings.sendHour = parseScheduleHour_(col4, 0);
+      }
+    } else if (col0 === 'Schedule' && col1.indexOf('Day of Month') >= 0) {
+      if (col4) settings.sendDayOfMonth = Math.max(1, Math.min(28, Number(col4) || 1));
     }
 
     // Legacy Key-Value Format Fallback
@@ -1180,7 +1358,7 @@ function getMonthlyReportSettings_(payload) {
     else if (col0 === 'defaultTo') settings.defaultTo = col1 || DEFAULT_OTP_SENDER_EMAIL;
     else if (col0 === 'defaultCc') settings.defaultCc = col1;
     else if (col0 === 'sendDayOfMonth') settings.sendDayOfMonth = Number(col1) || 1;
-    else if (col0 === 'sendHour') settings.sendHour = Number(col1) || 8;
+    else if (col0 === 'sendHour') settings.sendHour = parseScheduleHour_(col1, 0);
     else if (col0.indexOf('loc_') === 0) {
       const locName = col0.substring(4);
       try {
@@ -1201,10 +1379,15 @@ function getMonthlyReportSettings_(payload) {
 }
 
 function saveMonthlyReportSettings_(payload) {
-  const settings = payload.settings || {};
+  const settings = Object.assign({}, payload.settings || {});
   const actorEmail = normalizeEmail_(payload.actorEmail || '');
   const headers = ['Scope / Level', 'Target Name', 'To Email(s)', 'CC Email(s)', 'Key / System Code', 'Updated At'];
   const sh = ensureTab_(TAB.monthlySettings, headers);
+
+  const sendDay = Math.max(1, Math.min(28, Number(settings.sendDayOfMonth) || 1));
+  const sendHour = parseScheduleHour_(settings.sendHour, 0);
+  settings.sendDayOfMonth = sendDay;
+  settings.sendHour = sendHour;
 
   // Clear existing rows and ensure clear headers
   sh.clear();
@@ -1216,8 +1399,8 @@ function saveMonthlyReportSettings_(payload) {
   // System & Schedule Configuration
   sh.appendRow(['System', 'Automated Email Trigger', '', '', String(settings.enabled !== false), new Date()]);
   sh.appendRow(['Global Default', 'All Plants & Locations', String(settings.defaultTo || DEFAULT_OTP_SENDER_EMAIL), String(settings.defaultCc || ''), 'default', new Date()]);
-  sh.appendRow(['Schedule', 'Day of Month', '', '', String(settings.sendDayOfMonth || 1), new Date()]);
-  sh.appendRow(['Schedule', 'Hour of Day (8 AM)', '', '', String(settings.sendHour || 8), new Date()]);
+  sh.appendRow(['Schedule', 'Day of Month', '', '', String(sendDay), new Date()]);
+  sh.appendRow(['Schedule', 'Hour of Day (IST 0-23, 0 = 12 AM)', '', '', String(sendHour), new Date()]);
 
   // Location-level Routes
   const locRoutes = settings.locationRoutes || {};
@@ -1233,6 +1416,17 @@ function saveMonthlyReportSettings_(payload) {
     sh.appendRow(['Plant Route', String(plant), String(r.to || ''), String(r.cc || ''), JSON.stringify(r), new Date()]);
   });
 
+  let triggerSync = null;
+  try {
+    if (settings.enabled !== false) {
+      triggerSync = setupMonthlyReportTrigger_({ sendDayOfMonth: sendDay, sendHour: sendHour });
+    } else {
+      triggerSync = removeMonthlyReportTriggers_();
+    }
+  } catch (trigErr) {
+    triggerSync = { ok: false, error: trigErr && trigErr.message ? trigErr.message : String(trigErr) };
+  }
+
   logActivity_({
     email: actorEmail,
     role: 'it_admin',
@@ -1240,6 +1434,8 @@ function saveMonthlyReportSettings_(payload) {
     source: 'code.gs',
     meta: {
       enabled: settings.enabled,
+      sendDayOfMonth: sendDay,
+      sendHour: sendHour,
       defaultTo: settings.defaultTo,
       defaultCc: settings.defaultCc,
       locationsConfigured: Object.keys(locRoutes).length,
@@ -1247,7 +1443,7 @@ function saveMonthlyReportSettings_(payload) {
     }
   });
 
-  return { saved: true, settings: settings };
+  return { saved: true, settings: settings, trigger: triggerSync };
 }
 
 function escapeHtml_(str) {
@@ -1354,18 +1550,18 @@ function buildSinglePlantSectionHtml_(grp, monthLabel, isMultiPlant) {
     return [
       '<div style="background:#f0fdf4;border:1px solid #86efac;border-left:5px solid #22c55e;border-radius:10px;padding:22px 24px;margin-bottom:18px;">',
       '  <div style="display:inline-block;background:#22c55e;color:#ffffff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:10px;">',
-      '    ZERO DEFECT STATUS / NO LEAKAGE DETECTED',
+      '    ZERO DEFECT STATUS',
       '  </div>',
       '  <div style="font-size:16px;font-weight:800;color:#15803d;line-height:1.4;margin-bottom:8px;">',
-      '    <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage detected for this month.',
+      '    <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage entries have been recorded in the AC Leakage Monitoring System for this month.',
       '  </div>',
       '  <div style="font-size:13px;color:#166534;line-height:1.6;">',
-      '    During the reporting month of <b>' + escapeHtml_(monthLabel) + '</b>, <b>0 defect entries logged</b> for <b>' + plantName + ' (' + locationName + ')</b> (No leakage detected).',
+      '    During the reporting month of <b>' + escapeHtml_(monthLabel) + '</b>, all production lines and shifts operated completely leak-free with <b>0 defect entries logged</b> for <b>' + plantName + ' (' + locationName + ')</b>.',
       '  </div>',
       '  <div style="margin-top:14px;padding-top:12px;border-top:1px solid #bbf7d0;display:flex;gap:18px;font-size:12px;color:#15803d;">',
       '    <span><b>Plant:</b> ' + plantName + '</span>',
       '    <span><b>Location:</b> ' + locationName + '</span>',
-      '    <span><b>Monthly Status:</b> No leakage detected (0 Leaks)</span>',
+      '    <span><b>Monthly Incidents:</b> 0 (Clean Operation)</span>',
       '  </div>',
       '</div>'
     ].join('\n');
@@ -1784,17 +1980,55 @@ function buildMonthlyReportHtml_(plantOrGroups, locationName, monthLabel, record
 }
 
 function parseRecordDate_(ts) {
-  if (!ts) return null;
+  if (ts === null || ts === undefined || ts === '') return null;
   if (ts instanceof Date) return isNaN(ts.getTime()) ? null : ts;
+  if (typeof ts === 'number' && Number.isFinite(ts)) {
+    const ms = ts < 1e12 ? ts * 1000 : ts;
+    const dn = new Date(ms);
+    return isNaN(dn.getTime()) ? null : dn;
+  }
+  if (typeof ts === 'object') {
+    if (ts.seconds !== undefined) return parseRecordDate_(Number(ts.seconds));
+    if (ts._seconds !== undefined) return parseRecordDate_(Number(ts._seconds));
+    return null;
+  }
+
   const s = String(ts).trim();
   if (!s) return null;
-  const d = new Date(s);
-  if (!isNaN(d.getTime())) return d;
-  const parts = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})(.*)$/);
-  if (parts) {
-    const d2 = new Date(Number(parts[3]), Number(parts[2]) - 1, Number(parts[1]));
+
+  if (/^\d{10,13}$/.test(s)) {
+    const num = Number(s);
+    const ms = num < 1e12 ? num * 1000 : num;
+    const dn = new Date(ms);
+    return isNaN(dn.getTime()) ? null : dn;
+  }
+
+  // Prefer DD/MM/YYYY (en-IN format) before native Date(s) which defaults to MM/DD/YYYY
+  const dmy = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i);
+  if (dmy) {
+    let p1 = Number(dmy[1]);
+    let p2 = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    let day = p1;
+    let month = p2;
+    if (p1 <= 12 && p2 > 12) {
+      month = p1;
+      day = p2;
+    }
+    let hour = dmy[4] ? Number(dmy[4]) : 0;
+    const min = dmy[5] ? Number(dmy[5]) : 0;
+    const sec = dmy[6] ? Number(dmy[6]) : 0;
+    const ampm = dmy[7] ? dmy[7].toLowerCase() : '';
+    if (ampm === 'pm' && hour < 12) hour += 12;
+    if (ampm === 'am' && hour === 12) hour = 0;
+    // Interpret naive local date strings in IST (+05:30)
+    const utcMs = Date.UTC(year, month - 1, day, hour, min, sec, 0) - (330 * 60 * 1000);
+    const d2 = new Date(utcMs);
     if (!isNaN(d2.getTime())) return d2;
   }
+
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return d;
   return null;
 }
 
@@ -2266,16 +2500,27 @@ function createMonthlyReportCsvBlob_(plantOrGroups, locationName, monthLabel, re
 }
 
 function getPlantsForLocation_(config, targetLocation, records) {
-  const normLoc = String(targetLocation || '').trim().toLowerCase();
+  const normLoc = canonicalLocationName_(targetLocation);
   const plantsFound = {};
+  const seenCanon = {};
+
+  function addPlant(rawPlant, rawLoc) {
+    const canonP = canonicalPlantName_(rawPlant);
+    if (!canonP) return;
+    const locClean = String(rawLoc || '').trim() || 'Pune';
+    if (!seenCanon[canonP]) {
+      seenCanon[canonP] = locClean;
+      plantsFound[canonP] = locClean;
+    }
+  }
 
   // 1. From config.locations
   const cfgLocs = config.locations || {};
   Object.keys(cfgLocs).forEach(function(l) {
-    if (!normLoc || l.toLowerCase() === normLoc) {
+    if (!normLoc || canonicalLocationName_(l) === normLoc) {
       const pMap = (cfgLocs[l] && cfgLocs[l].plants) || {};
       Object.keys(pMap).forEach(function(p) {
-        if (p) plantsFound[p] = l;
+        addPlant(p, l);
       });
     }
   });
@@ -2285,8 +2530,8 @@ function getPlantsForLocation_(config, targetLocation, records) {
   Object.keys(cfgPlants).forEach(function(p) {
     const locs = (cfgPlants[p] && cfgPlants[p].locations) || [];
     locs.forEach(function(l) {
-      if (!normLoc || String(l).trim().toLowerCase() === normLoc) {
-        if (p) plantsFound[p] = l;
+      if (!normLoc || canonicalLocationName_(l) === normLoc) {
+        addPlant(p, l);
       }
     });
   });
@@ -2295,16 +2540,92 @@ function getPlantsForLocation_(config, targetLocation, records) {
   (records || []).forEach(function(r) {
     const rLoc = String(r.location || '').trim();
     const rPlant = String(r.plant || '').trim();
-    if (rPlant && (!normLoc || rLoc.toLowerCase() === normLoc)) {
-      plantsFound[rPlant] = rLoc || targetLocation || 'Pune';
+    if (rPlant && (!normLoc || canonicalLocationName_(rLoc) === normLoc)) {
+      addPlant(rPlant, rLoc || targetLocation || 'Pune');
     }
   });
 
   return plantsFound;
 }
 
+function findRouteEntry_(routesMap, key, usePlantCanon) {
+  if (!routesMap || !key) return null;
+  if (routesMap[key]) return routesMap[key];
+  const target = usePlantCanon ? canonicalPlantName_(key).toLowerCase() : canonicalLocationName_(key);
+  const keys = Object.keys(routesMap);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const norm = usePlantCanon ? canonicalPlantName_(k).toLowerCase() : canonicalLocationName_(k);
+    if (norm && norm === target) return routesMap[k];
+  }
+  return null;
+}
+
+function collectLocationsToProcess_(config, monthRecords, targetLocationFilter) {
+  if (targetLocationFilter && targetLocationFilter !== '*') {
+    return [targetLocationFilter];
+  }
+  const seen = {};
+  const out = [];
+  function addLoc(loc) {
+    const clean = String(loc || '').trim();
+    const norm = canonicalLocationName_(clean);
+    if (!norm || seen[norm]) return;
+    seen[norm] = true;
+    out.push(clean);
+  }
+
+  Object.keys(config.locations || {}).forEach(addLoc);
+  Object.keys(config.plants || {}).forEach(function(p) {
+    const locs = (config.plants[p] && config.plants[p].locations) || [];
+    locs.forEach(addLoc);
+  });
+  (monthRecords || []).forEach(function(r) { addLoc(r.location); });
+
+  if (out.length === 0) out.push('Pune');
+  return out;
+}
+
+function prepareMonthlyReportDataset_(options) {
+  options = options || {};
+  const resolved = resolveTargetMonthYearIst_(options.month, options.year);
+  const targetMonth = resolved.month;
+  const targetYear = resolved.year;
+  const bounds = getIstMonthBounds_(targetYear, targetMonth);
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthLabel = monthNames[targetMonth - 1] + ' ' + targetYear;
+
+  const rawReports = getAllDefectReportsForReport_();
+  const monthRecords = rawReports.filter(function(r) {
+    const dt = parseRecordDate_(r.timestamp);
+    if (!dt) return false;
+    return dt >= bounds.startDate && dt <= bounds.endDate;
+  });
+
+  const config = getConfig_().config || {};
+  return {
+    targetMonth: targetMonth,
+    targetYear: targetYear,
+    monthLabel: monthLabel,
+    monthRecords: monthRecords,
+    config: config
+  };
+}
+
 function sendMonthlyPlantLeakageReports(options) {
   options = options || {};
+  // Apps Script time-based triggers pass a ClockEvent object containing current month/year/day-of-month.
+  // Strip trigger event fields so scheduled runs always report the PREVIOUS month.
+  const isTriggerEvent = (
+    options.isScheduledTrigger === true ||
+    options.triggerUid !== undefined ||
+    options['day-of-month'] !== undefined ||
+    options.authMode !== undefined
+  );
+  if (isTriggerEvent) {
+    options = { isScheduledTrigger: true };
+  }
+
   const cfgRes = getMonthlyReportSettings_();
   const settings = cfgRes.settings || {};
 
@@ -2312,64 +2633,17 @@ function sendMonthlyPlantLeakageReports(options) {
     return { ok: false, message: 'Monthly report auto-email is currently disabled in settings.' };
   }
 
-  const now = new Date();
-  let targetMonth = Number(options.month);
-  let targetYear = Number(options.year);
-
-  // Default: previous month
-  if (!targetMonth || targetMonth < 1 || targetMonth > 12) {
-    const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    targetMonth = prevMonthDate.getMonth() + 1;
-    targetYear = targetYear || prevMonthDate.getFullYear();
-  } else {
-    targetYear = targetYear || now.getFullYear();
-  }
-
-  const startDate = new Date(targetYear, targetMonth - 1, 1, 0, 0, 0, 0);
-  const endDate = new Date(targetYear, targetMonth, 0, 23, 59, 59, 999);
-  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const monthLabel = monthNames[targetMonth - 1] + ' ' + targetYear;
-
-  // Retrieve reports from sheet
-  const rawReports = getDefectReports_({ limit: 10000 }).reports || [];
-  
-  // Filter STRICTLY for target month & year
-  const monthRecords = rawReports.filter(function(r) {
-    const dt = parseRecordDate_(r.timestamp);
-    if (!dt) return false;
-    return dt >= startDate && dt <= endDate;
-  });
+  const dataset = prepareMonthlyReportDataset_(options);
+  const monthLabel = dataset.monthLabel;
+  const monthRecords = dataset.monthRecords;
+  const config = dataset.config;
 
   const targetLocationFilter = options.location ? String(options.location).trim() : '';
   const targetPlantFilter = options.plant ? String(options.plant).trim() : '';
 
-  // Collect configured plants and locations
   const plantRoutes = settings.plantRoutes || {};
   const locationRoutes = settings.locationRoutes || {};
-  const config = getConfig_().config || {};
-  const knownLocations = config.locations || {};
-
-  // Identify all distinct locations to monitor
-  const locationsToProcess = [];
-  if (targetLocationFilter && targetLocationFilter !== '*') {
-    locationsToProcess.push(targetLocationFilter);
-  } else {
-    const locSet = {};
-    Object.keys(knownLocations).forEach(function(l) { if (l) locSet[l] = true; });
-    Object.keys(config.plants || {}).forEach(function(p) {
-      const locs = (config.plants[p] && config.plants[p].locations) || [];
-      locs.forEach(function(l) { if (l) locSet[l] = true; });
-    });
-    monthRecords.forEach(function(r) {
-      const l = String(r.location || '').trim();
-      if (l) locSet[l] = true;
-    });
-    Object.keys(locSet).forEach(function(l) { locationsToProcess.push(l); });
-  }
-
-  if (locationsToProcess.length === 0) {
-    locationsToProcess.push('Pune');
-  }
+  const locationsToProcess = collectLocationsToProcess_(config, monthRecords, targetLocationFilter);
 
   const recipientBatches = {};
   const emailResults = [];
@@ -2379,12 +2653,13 @@ function sendMonthlyPlantLeakageReports(options) {
     let plantList = Object.keys(plantMap);
 
     if (targetPlantFilter && targetPlantFilter !== '*') {
+      const canonTargetPlant = canonicalPlantName_(targetPlantFilter);
       plantList = plantList.filter(function(p) {
-        return p.toLowerCase() === targetPlantFilter.toLowerCase();
+        return canonicalPlantName_(p).toLowerCase() === canonTargetPlant.toLowerCase();
       });
       if (plantList.length === 0) {
-        plantList = [targetPlantFilter];
-        plantMap[targetPlantFilter] = locName;
+        plantList = [canonTargetPlant];
+        plantMap[canonTargetPlant] = locName;
       }
     }
 
@@ -2392,39 +2667,41 @@ function sendMonthlyPlantLeakageReports(options) {
       return;
     }
 
-    // Process plants for this specific location
     plantList.forEach(function(plant) {
       const actualLoc = plantMap[plant] || locName;
+      const canonActualLoc = canonicalLocationName_(actualLoc);
+      const canonPlant = canonicalPlantName_(plant);
+
       const plantRecs = monthRecords.filter(function(r) {
-        const rLoc = String(r.location || '').trim();
-        const rPlant = String(r.plant || '').trim();
-        return rLoc.toLowerCase() === actualLoc.toLowerCase() && rPlant.toLowerCase() === plant.toLowerCase();
+        const rLoc = canonicalLocationName_(r.location || '');
+        const rPlant = canonicalPlantName_(r.plant || '');
+        return rLoc === canonActualLoc && rPlant.toLowerCase() === canonPlant.toLowerCase();
       });
 
-      const grp = { plant: plant, location: actualLoc, records: plantRecs };
+      const grp = { plant: canonPlant, location: actualLoc, records: plantRecs };
+      const pRoute = findRouteEntry_(plantRoutes, canonPlant, true);
+      const lRoute = findRouteEntry_(locationRoutes, actualLoc, false);
 
       let toEmails = options.testEmail ||
-        (plantRoutes[plant] && plantRoutes[plant].to) ||
-        (locationRoutes[actualLoc] && locationRoutes[actualLoc].to) ||
+        (pRoute && pRoute.to) ||
+        (lRoute && lRoute.to) ||
         settings.defaultTo ||
         DEFAULT_OTP_SENDER_EMAIL;
 
-      let ccEmails = (options.testEmail ? (options.testCc || '') : '') ||
-        (plantRoutes[plant] && plantRoutes[plant].cc) ||
-        (locationRoutes[actualLoc] && locationRoutes[actualLoc].cc) ||
-        settings.defaultCc ||
-        '';
+      let ccEmails = options.testEmail
+        ? (options.testCc || '')
+        : ((pRoute && pRoute.cc) || (lRoute && lRoute.cc) || settings.defaultCc || '');
 
       const toList = normalizeEmailList_(toEmails);
       const ccList = normalizeEmailList_(ccEmails);
 
       if (!toList.length) {
-        emailResults.push({ plant: plant, location: actualLoc, status: 'skipped', reason: 'No recipient email configured' });
+        emailResults.push({ plant: canonPlant, plants: canonPlant, location: actualLoc, status: 'skipped', reason: 'No recipient email configured' });
         return;
       }
 
-      // Batch key includes location to prevent mixing different locations in one email!
-      const batchKey = actualLoc.toLowerCase() + '___' + toList.slice().sort().join(',') + '___' + ccList.slice().sort().join(',');
+      // Batch key includes location to prevent mixing different locations in one email.
+      const batchKey = canonActualLoc + '___' + toList.slice().sort().join(',') + '___' + ccList.slice().sort().join(',');
       if (!recipientBatches[batchKey]) {
         recipientBatches[batchKey] = {
           location: actualLoc,
@@ -2477,11 +2754,14 @@ function sendMonthlyPlantLeakageReports(options) {
       excelAttachment = createMonthlyReportCsvBlob_(grps, '', monthLabel);
     }
     const attachments = excelAttachment ? [excelAttachment] : [];
+    const plantsSummary = grps.map(function(g) { return g.plant + ' (' + g.location + ')'; }).join(', ');
 
     try {
       sendSystemEmail_(toList, ccList, subject, htmlBody, '', attachments);
       emailResults.push({
-        plants: grps.map(function(g) { return g.plant + ' (' + g.location + ')'; }).join(', '),
+        plant: plantsSummary,
+        plants: plantsSummary,
+        location: batch.location,
         to: toList.join(', '),
         cc: ccList.join(', '),
         totalLeaks: totalLeaks,
@@ -2489,7 +2769,7 @@ function sendMonthlyPlantLeakageReports(options) {
         attachment: excelAttachment ? excelAttachment.getName() : 'none'
       });
       logEmailActivity_({
-        type: options.testEmail ? 'test_report' : 'monthly_report',
+        type: options.testEmail ? 'test_report' : (options.isScheduledTrigger ? 'auto_monthly_report' : 'monthly_report'),
         plant: plantAuditLabel,
         month: monthLabel,
         to: toList.join(', '),
@@ -2498,19 +2778,21 @@ function sendMonthlyPlantLeakageReports(options) {
         totalLeaks: totalLeaks,
         status: 'SUCCESS',
         error: '',
-        actor: options.actorEmail || 'system'
+        actor: options.actorEmail || (options.isScheduledTrigger ? 'auto_scheduler' : 'system')
       });
     } catch (sendErr) {
       const errMsg = sendErr.message || String(sendErr);
       emailResults.push({
-        plants: grps.map(function(g) { return g.plant + ' (' + g.location + ')'; }).join(', '),
+        plant: plantsSummary,
+        plants: plantsSummary,
+        location: batch.location,
         to: toList.join(', '),
         cc: ccList.join(', '),
         status: 'error',
         error: errMsg
       });
       logEmailActivity_({
-        type: options.testEmail ? 'test_report' : 'monthly_report',
+        type: options.testEmail ? 'test_report' : (options.isScheduledTrigger ? 'auto_monthly_report' : 'monthly_report'),
         plant: plantAuditLabel,
         month: monthLabel,
         to: toList.join(', '),
@@ -2519,7 +2801,7 @@ function sendMonthlyPlantLeakageReports(options) {
         totalLeaks: totalLeaks,
         status: 'ERROR',
         error: errMsg,
-        actor: options.actorEmail || 'system'
+        actor: options.actorEmail || (options.isScheduledTrigger ? 'auto_scheduler' : 'system')
       });
     }
   });
@@ -2534,53 +2816,29 @@ function sendMonthlyPlantLeakageReports(options) {
 
 function previewMonthlyReport_(payload) {
   payload = payload || {};
-  const now = new Date();
-  let targetMonth = Number(payload.month);
-  let targetYear = Number(payload.year);
+  const dataset = prepareMonthlyReportDataset_(payload);
+  const monthLabel = dataset.monthLabel;
+  const monthRecords = dataset.monthRecords;
+  const config = dataset.config;
 
-  if (!targetMonth || targetMonth < 1 || targetMonth > 12) {
-    const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    targetMonth = prevMonthDate.getMonth() + 1;
-    targetYear = targetYear || prevMonthDate.getFullYear();
-  } else {
-    targetYear = targetYear || now.getFullYear();
-  }
-
-  const startDate = new Date(targetYear, targetMonth - 1, 1, 0, 0, 0, 0);
-  const endDate = new Date(targetYear, targetMonth, 0, 23, 59, 59, 999);
-  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const monthLabel = monthNames[targetMonth - 1] + ' ' + targetYear;
-
-  const rawReports = getDefectReports_({ limit: 10000 }).reports || [];
   const locationName = String(payload.location || '').trim();
   const plantName = String(payload.plant || '*').trim();
-
-  // Filter STRICTLY for target month & year
-  const monthRecords = rawReports.filter(function(r) {
-    const dt = parseRecordDate_(r.timestamp);
-    if (!dt) return false;
-    return dt >= startDate && dt <= endDate;
-  });
-
-  const config = getConfig_().config || {};
   const targetLoc = (locationName && locationName !== '*') ? locationName : '';
-  const targetPlant = (plantName && plantName !== '*') ? plantName : '';
+  const targetPlant = (plantName && plantName !== '*') ? canonicalPlantName_(plantName) : '';
 
   const plantMap = getPlantsForLocation_(config, targetLoc, monthRecords);
   const matchingGroups = [];
 
   Object.keys(plantMap).forEach(function(p) {
-    if (targetPlant && p.toLowerCase() !== targetPlant.toLowerCase()) return;
+    if (targetPlant && canonicalPlantName_(p).toLowerCase() !== targetPlant.toLowerCase()) return;
     const pLoc = plantMap[p] || targetLoc || 'Pune';
     const plantRecs = monthRecords.filter(function(r) {
-      const rLoc = String(r.location || '').trim();
-      const rPlant = String(r.plant || '').trim();
-      const locMatch = !targetLoc || rLoc.toLowerCase() === targetLoc.toLowerCase();
-      const plantMatch = rPlant.toLowerCase() === p.toLowerCase();
+      const locMatch = !targetLoc || canonicalLocationName_(r.location || '') === canonicalLocationName_(targetLoc);
+      const plantMatch = canonicalPlantName_(r.plant || '').toLowerCase() === canonicalPlantName_(p).toLowerCase();
       return locMatch && plantMatch;
     });
     matchingGroups.push({
-      plant: p,
+      plant: canonicalPlantName_(p),
       location: pLoc,
       records: plantRecs
     });
@@ -2638,8 +2896,9 @@ function getEmailLogs_(payload) {
   const logs = [];
 
   for (let i = values.length - 1; i >= 1 && logs.length < limit; i--) {
+    const dt = parseRecordDate_(values[i][0]);
     logs.push({
-      timestamp: values[i][0] ? new Date(values[i][0]).toISOString() : '',
+      timestamp: dt ? dt.toISOString() : '',
       type: String(values[i][1] || ''),
       plant: String(values[i][2] || ''),
       month: String(values[i][3] || ''),
@@ -2655,21 +2914,64 @@ function getEmailLogs_(payload) {
   return { logs: logs };
 }
 
-function setupMonthlyReportTrigger_() {
+function formatHourLabel12_(hour) {
+  const h = parseScheduleHour_(hour, 0);
+  if (h === 0) return '12:00 AM (Midnight IST)';
+  if (h === 12) return '12:00 PM (Noon IST)';
+  if (h < 12) return h + ':00 AM IST';
+  return (h - 12) + ':00 PM IST';
+}
+
+function removeMonthlyReportTriggers_() {
   const triggers = ScriptApp.getProjectTriggers();
+  let deleted = 0;
   triggers.forEach(function(trig) {
-    if (trig.getHandlerFunction() === 'sendMonthlyPlantLeakageReports') {
+    const fn = trig.getHandlerFunction();
+    if (fn === 'sendMonthlyPlantLeakageReports' || fn === 'runScheduledMonthlyReports') {
       ScriptApp.deleteTrigger(trig);
+      deleted++;
     }
   });
+  return { ok: true, deleted: deleted, message: 'Monthly auto-report triggers removed.' };
+}
 
-  ScriptApp.newTrigger('sendMonthlyPlantLeakageReports')
+function setupMonthlyReportTrigger_(payload) {
+  payload = payload || {};
+  const settings = getMonthlyReportSettings_().settings || {};
+  const sendDay = Math.max(1, Math.min(28, Number(payload.sendDayOfMonth || settings.sendDayOfMonth) || 1));
+  const sendHour = parseScheduleHour_(
+    payload.sendHour !== undefined ? payload.sendHour : settings.sendHour,
+    0
+  );
+
+  removeMonthlyReportTriggers_();
+
+  const builder = ScriptApp.newTrigger('runScheduledMonthlyReports')
     .timeBased()
-    .onMonthDay(1)
-    .atHour(8)
-    .create();
+    .onMonthDay(sendDay)
+    .atHour(sendHour);
 
-  return { ok: true, message: 'Automated Monthly Report trigger scheduled for 1st of every month at 8:00 AM.' };
+  try {
+    builder.inTimezone('Asia/Kolkata').create();
+  } catch (_) {
+    builder.create();
+  }
+
+  return {
+    ok: true,
+    sendDayOfMonth: sendDay,
+    sendHour: sendHour,
+    message: 'Automated Monthly Report trigger scheduled for day ' + sendDay + ' of every month at ' + formatHourLabel12_(sendHour) + ' (runs in the 12:00-1:00 AM window).'
+  };
+}
+
+// Public trigger handler & manual helpers (visible in Apps Script function dropdown)
+function runScheduledMonthlyReports() {
+  return sendMonthlyPlantLeakageReports({ isScheduledTrigger: true });
+}
+
+function setupMonthlyReportTrigger() {
+  return setupMonthlyReportTrigger_({});
 }
 
 // Manual runner for Monthly Reports
