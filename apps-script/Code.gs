@@ -99,13 +99,16 @@ function getStatus_() {
   const sender = getOtpSender_();
   let scriptOwner = '';
   try { scriptOwner = Session.getActiveUser().getEmail() || ''; } catch (_) {}
+  let remainingEmailQuota = null;
+  try { remainingEmailQuota = MailApp.getRemainingDailyQuota(); } catch (_) {}
   return {
     serverTime: new Date().toISOString(),
     sheetConfigured: configured,
     requiredTabs: tabs,
     otpSenderEmail: sender.email,
     otpSenderName: sender.name,
-    scriptOwnerEmail: scriptOwner
+    scriptOwnerEmail: scriptOwner,
+    remainingEmailQuota: remainingEmailQuota
   };
 }
 
@@ -199,6 +202,11 @@ function sendSystemEmail_(toEmails, ccEmails, subject, htmlBody, plainBody, atta
     return;
   } catch (gmailErr) {
     const gmailMsg = gmailErr && gmailErr.message ? gmailErr.message : String(gmailErr);
+    if (/too many times|quota|limit/i.test(gmailMsg)) {
+      let rem = '';
+      try { rem = ' (Remaining daily quota: ' + MailApp.getRemainingDailyQuota() + ')'; } catch (_) {}
+      throw new Error('Daily Google email quota exceeded' + rem + ': ' + gmailMsg);
+    }
     try {
       const basicMailOpts = {
         to: toStr,
@@ -215,6 +223,11 @@ function sendSystemEmail_(toEmails, ccEmails, subject, htmlBody, plainBody, atta
       return;
     } catch (mailErr) {
       const mailMsg = mailErr && mailErr.message ? mailErr.message : String(mailErr);
+      if (/too many times|quota|limit/i.test(mailMsg)) {
+        let rem = '';
+        try { rem = ' (Remaining daily quota: ' + MailApp.getRemainingDailyQuota() + ')'; } catch (_) {}
+        throw new Error('Daily Google email quota exceeded' + rem + ': ' + mailMsg);
+      }
       const aliasIssue = (gmailMsg + ' ' + mailMsg).toLowerCase();
       if (aliasIssue.indexOf('from') >= 0 || aliasIssue.indexOf('alias') >= 0 || aliasIssue.indexOf('address') >= 0) {
         const fallbackOpts = {
@@ -362,7 +375,8 @@ function findColIndex_(headers, possibleNames) {
   return -1;
 }
 
-function getConfig_() {
+function getConfig_(payload) {
+  payload = payload || {};
   const byRole = getUsersFromSheetsByRole_();
   const users = Object.assign({}, byRole.adminUsers, byRole.employeeUsers);
   const config = {
@@ -515,6 +529,7 @@ function getConfig_() {
   }
 
   // 4. Also discover active plants and locations from defect reports tab so no recorded data is missed
+  if (!payload.skipReportScan) {
   try {
     const repSh = ensureTab_(TAB.reports, ['timestamp', 'plant', 'location', 'line']);
     const repRows = repSh.getDataRange().getValues();
@@ -539,6 +554,7 @@ function getConfig_() {
       }
     }
   } catch (_) {}
+  }
 
   const defects = defectsSh.getDataRange().getValues();
   for (let i = 1; i < defects.length; i++) {
@@ -1022,7 +1038,17 @@ function fetchFirebaseReports_() {
 
   try {
     const out = [];
-    const legacy = fetchFirebaseJsonNode_(baseUrl, 'leakageReports');
+    const reqs = [
+      { url: baseUrl + '/leakageReports.json', method: 'get', muteHttpExceptions: true },
+      { url: baseUrl + '/leakageReportsByPlant.json', method: 'get', muteHttpExceptions: true }
+    ];
+    const responses = (typeof UrlFetchApp.fetchAll === 'function')
+      ? UrlFetchApp.fetchAll(reqs)
+      : reqs.map(function(r) { return UrlFetchApp.fetch(r.url, { method: 'get', muteHttpExceptions: true }); });
+
+    const legCode = responses[0].getResponseCode();
+    if (legCode < 200 || legCode >= 300) throw new Error('Firebase HTTP ' + legCode + ' on leakageReports');
+    const legacy = JSON.parse(responses[0].getContentText() || 'null');
     if (legacy && typeof legacy === 'object') {
       Object.keys(legacy).forEach(function(k) {
         const entry = legacy[k];
@@ -1032,7 +1058,9 @@ function fetchFirebaseReports_() {
       });
     }
 
-    const segregated = fetchFirebaseJsonNode_(baseUrl, 'leakageReportsByPlant');
+    const segCode = responses[1].getResponseCode();
+    if (segCode < 200 || segCode >= 300) throw new Error('Firebase HTTP ' + segCode + ' on leakageReportsByPlant');
+    const segregated = JSON.parse(responses[1].getContentText() || 'null');
     if (segregated && typeof segregated === 'object') {
       Object.keys(segregated).forEach(function(plantKey) {
         const plantReports = segregated[plantKey];
@@ -2602,7 +2630,7 @@ function prepareMonthlyReportDataset_(options) {
     return dt >= bounds.startDate && dt <= bounds.endDate;
   });
 
-  const config = getConfig_().config || {};
+  const config = getConfig_({ skipReportScan: true }).config || {};
   return {
     targetMonth: targetMonth,
     targetYear: targetYear,

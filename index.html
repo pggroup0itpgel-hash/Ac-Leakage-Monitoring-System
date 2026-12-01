@@ -1079,7 +1079,27 @@
     }
     const IS_LOCAL_DEV = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
     const OTP_API_URL = IS_LOCAL_DEV ? 'http://localhost:8888/api/otp' : '/api/otp';
+    const DIRECT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzkSCykxKGF_HDNvNiEjCMoW25C3HD7DkGHFTYwfEeBpYPgPhWq6RcQTsISiDgsN_5KgA/exec';
+    const LONG_RUNNING_ACTIONS = new Set(['sendMonthlyReports', 'previewMonthlyReport', 'setupMonthlyTrigger', 'saveMonthlyReportSettings']);
+
+    async function postDirectToAppsScript(action, payload) {
+      const response = await fetch(DIRECT_APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload })
+      });
+      let data = {};
+      try { data = await response.json(); } catch {}
+      if (!response.ok || data.ok === false) throw new Error(data.error || 'Apps Script request failed');
+      return data;
+    }
+
     async function otpRequest(action, payload) {
+      // Bypass Netlify's 10s serverless proxy limit for heavy email/report actions
+      if (!IS_LOCAL_DEV && LONG_RUNNING_ACTIONS.has(action)) {
+        return postDirectToAppsScript(action, payload);
+      }
+
       let response;
       try {
         response = await fetch(OTP_API_URL, {
@@ -1088,13 +1108,16 @@
           body: JSON.stringify({ action, ...payload })
         });
       } catch (networkErr) {
-        if (IS_LOCAL_DEV) {
-          throw new Error('Local OTP proxy not running. Start app with "netlify dev" (uses localhost:8888).');
+        if (!IS_LOCAL_DEV) {
+          return postDirectToAppsScript(action, payload);
         }
-        throw networkErr;
+        throw new Error('Local OTP proxy not running. Start app with "start-local.bat" (uses localhost:8888).');
+      }
+      if (!IS_LOCAL_DEV && (response.status === 502 || response.status === 504)) {
+        return postDirectToAppsScript(action, payload);
       }
       if (response.status === 405 && IS_LOCAL_DEV) {
-        throw new Error('Live Server cannot serve /api/otp. Use "netlify dev" for local OTP testing.');
+        throw new Error('Live Server cannot serve /api/otp. Use "start-local.bat" for local testing.');
       }
       let data = {};
       try { data = await response.json(); } catch {}
