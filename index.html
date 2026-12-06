@@ -1417,7 +1417,10 @@
               <input id="aliasFromName" type="text" placeholder="Old name (e.g. N/A)">
               <input id="aliasToName" type="text" placeholder="New operator name">
             </div>
-            <button type="button" class="btn" onclick="addOperatorAlias()" style="margin-top:8px;background:#5a67d8">Add Name Mapping</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="btn" onclick="addOperatorAlias()" style="background:#5a67d8">Add Name Mapping</button>
+              <button type="button" class="btn" id="applyAliasesDbBtn" onclick="applyOperatorAliasesToDatabase()" style="background:#0f766e">Apply Rules to Old Data (DB)</button>
+            </div>
             <div id="operatorAliasesBox"
               style="max-height:140px;overflow:auto;border:1px solid #eee;border-radius:8px;padding:8px;font-size:12px;margin-top:8px">
             </div>
@@ -1848,7 +1851,7 @@
     const IS_LOCAL_DEV = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
     const OTP_API_URL = IS_LOCAL_DEV ? 'http://localhost:8888/api/otp' : '/api/otp';
     const DIRECT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzkSCykxKGF_HDNvNiEjCMoW25C3HD7DkGHFTYwfEeBpYPgPhWq6RcQTsISiDgsN_5KgA/exec';
-    const LONG_RUNNING_ACTIONS = new Set(['sendMonthlyReports', 'previewMonthlyReport', 'setupMonthlyTrigger', 'saveMonthlyReportSettings']);
+    const LONG_RUNNING_ACTIONS = new Set(['sendMonthlyReports', 'previewMonthlyReport', 'setupMonthlyTrigger', 'saveMonthlyReportSettings', 'migrateOperatorNames']);
 
     async function postDirectToAppsScript(action, payload) {
       const response = await fetch(DIRECT_APPS_SCRIPT_URL, {
@@ -2590,6 +2593,41 @@
       renderOperatorAliasesBox();
       reapplyOperatorAliasesToLoadedData();
       queueAutoSyncSettings('remove_operator_alias');
+    }
+    async function applyOperatorAliasesToDatabase() {
+      const rules = (APP_STATE.config && Array.isArray(APP_STATE.config.operatorAliases)) ? APP_STATE.config.operatorAliases : [];
+      if (!rules.length) {
+        showNotice('Add at least one operator name mapping rule first.', 'error');
+        return;
+      }
+      if (!confirm(`Apply ${rules.length} operator mapping rule(s) permanently to old records in Firebase & Google Sheet?`)) {
+        return;
+      }
+      const btn = document.getElementById('applyAliasesDbBtn');
+      const prevText = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Updating DB...';
+      }
+      try {
+        await syncSettingsToSheet('before_operator_migration').catch(() => {});
+        const res = await otpRequest('migrateOperatorNames', { rules });
+        await fetchSheetReports(true).catch(() => {});
+        reapplyOperatorAliasesToLoadedData();
+        const msg = `DB updated: ${res.firebaseUpdated || 0} Firebase, ${res.sheetUpdated || 0} Sheet records.`;
+        if (res.firebaseError) {
+          showNotice(`${msg} Firebase note: ${res.firebaseError}`, 'error');
+        } else {
+          showNotice(msg, 'success');
+        }
+      } catch (err) {
+        showNotice(err && err.message ? err.message : 'Failed to update database records.', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText || 'Apply Rules to Old Data (DB)';
+        }
+      }
     }
     function refreshSettingsPreview() { }
     function addNewLocation() {

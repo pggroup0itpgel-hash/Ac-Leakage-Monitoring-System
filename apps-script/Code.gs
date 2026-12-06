@@ -118,7 +118,7 @@ function doPost(e) {
     else if (action === 'setupMonthlyTrigger') result = setupMonthlyReportTrigger_(payload);
     else if (action === 'applySetupSheet') result = applySetupSheet_(payload);
     else if (action === 'listPlantOperators') result = listAllPlantOperators();
-    else if (action === 'migrateOperatorNames') result = migrateLegacyOperatorNames();
+    else if (action === 'migrateOperatorNames') result = migrateLegacyOperatorNames(payload);
     else if (action === 'getStatus') result = getStatus_(payload);
     else throw new Error('Unsupported action: ' + action);
 
@@ -3200,11 +3200,24 @@ function listAllPlantOperators() {
 }
 
 // One-time migration: permanently replaces operator names matching configured rules in `operator_aliases`
-// across Google Sheet tabs and Firebase RTDB.
-function migrateLegacyOperatorNames() {
-  const aliases = getOperatorAliasesCached_(true);
+// (or payload.rules passed from dashboard Settings) across Google Sheet tabs and Firebase RTDB.
+function migrateLegacyOperatorNames(payload) {
+  let aliases = [];
+  if (payload && Array.isArray(payload.rules) && payload.rules.length) {
+    aliases = payload.rules.map(function(r) {
+      return {
+        location: String((r && r.location) || '*').trim() || '*',
+        plant: String((r && r.plant) || '*').trim() || '*',
+        fromName: String((r && r.fromName) || '').replace(/\s+/g, ' ').trim(),
+        toName: String((r && r.toName) || '').replace(/\s+/g, ' ').trim()
+      };
+    }).filter(function(r) { return r.fromName && r.toName; });
+  }
   if (!aliases.length) {
-    return { ok: true, sheetUpdated: 0, firebaseUpdated: 0, message: 'No rules configured in operator_aliases tab.' };
+    aliases = getOperatorAliasesCached_(true);
+  }
+  if (!aliases.length) {
+    return { ok: true, sheetUpdated: 0, firebaseUpdated: 0, rulesUsed: 0, message: 'No rules configured in operator_aliases tab or Settings.' };
   }
   const ss = getSheet_();
   let sheetUpdated = 0;
@@ -3217,7 +3230,7 @@ function migrateLegacyOperatorNames() {
       const rowPlant = String(values[i][1] || '').trim();
       const rowLoc = String(values[i][2] || '').trim();
       const oldOp = String(values[i][10] || '').trim();
-      const newOp = normalizeOperatorName_(oldOp, rowPlant, rowLoc);
+      const newOp = normalizeOperatorName_(oldOp, rowPlant, rowLoc, aliases);
       if (newOp && newOp !== oldOp) {
         sh.getRange(i + 1, 11).setValue(newOp);
         try {
@@ -3247,7 +3260,7 @@ function migrateLegacyOperatorNames() {
           if (!entry || typeof entry !== 'object') return;
           const pName = entry.plant || fallbackPlant || 'PGTL';
           const oldOp = String(entry.operatorName || '').trim();
-          const newOp = normalizeOperatorName_(oldOp, pName, 'Pune');
+          const newOp = normalizeOperatorName_(oldOp, pName, 'Pune', aliases);
           if (newOp && newOp !== oldOp) {
             const res = UrlFetchApp.fetch(baseUrl + '/' + nodePath + '/' + encodeURIComponent(k) + '.json', {
               method: 'patch',
@@ -3274,5 +3287,5 @@ function migrateLegacyOperatorNames() {
     }
   }
 
-  return { ok: true, sheetUpdated: sheetUpdated, firebaseUpdated: firebaseUpdated, firebaseError: firebaseError };
+  return { ok: true, sheetUpdated: sheetUpdated, firebaseUpdated: firebaseUpdated, firebaseError: firebaseError, rulesUsed: aliases.length };
 }
