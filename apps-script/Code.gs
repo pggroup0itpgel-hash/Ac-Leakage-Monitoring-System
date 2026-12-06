@@ -201,7 +201,7 @@ function normalizeOperatorName_(rawName, plant, location) {
       return 'Swapnil Bade';
     }
   }
-  if (canonPlant === 'PGTL') {
+  if (canonPlant === 'PGTL' && canonLoc === 'pune') {
     if (low === 'n/a' || low === 'na' || low === 'n.a.' || low === 'n.a') {
       return 'Sams Nizami';
     }
