@@ -197,12 +197,12 @@ function normalizeOperatorName_(rawName, plant, location) {
   const canonPlant = canonicalPlantName_(plant || '');
   const canonLoc = canonicalLocationName_(location || '');
   if (canonPlant === 'NGM' && canonLoc === 'pune') {
-    if (low === 'not share operator name' || low.indexOf('not share') === 0) {
+    if (low === 'not share operator name') {
       return 'Swapnil Bade';
     }
   }
   if (canonPlant === 'PGTL' && canonLoc === 'pune') {
-    if (low === 'n/a' || low === 'na' || low === 'n.a.' || low === 'n.a') {
+    if (low === 'n/a') {
       return 'Sams Nizami';
     }
   }
