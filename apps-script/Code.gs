@@ -30,7 +30,8 @@ const TAB = {
   uiSettings: 'ui_settings',
   setupSheet: 'setup_sheet',
   monthlySettings: 'monthly_report_settings',
-  emailLogs: 'email_activity_logs'
+  emailLogs: 'email_activity_logs',
+  operatorsByPlant: 'operators_by_plant'
 };
 
 function doPost(e) {
@@ -54,6 +55,8 @@ function doPost(e) {
     else if (action === 'sendMonthlyReports') result = sendMonthlyPlantLeakageReports(payload);
     else if (action === 'setupMonthlyTrigger') result = setupMonthlyReportTrigger_(payload);
     else if (action === 'applySetupSheet') result = applySetupSheet_(payload);
+    else if (action === 'listPlantOperators') result = listAllPlantOperators();
+    else if (action === 'migrateOperatorNames') result = migrateLegacyOperatorNames();
     else if (action === 'getStatus') result = getStatus_(payload);
     else throw new Error('Unsupported action: ' + action);
 
@@ -165,14 +168,45 @@ function sendOtpEmail_(toEmail, subject, htmlBody) {
 }
 
 function normalizeEmailList_(input) {
+  let rawList = [];
   if (!input) return [];
   if (Array.isArray(input)) {
-    return input.map((e) => normalizeEmail_(e)).filter(Boolean);
+    rawList = input.map((e) => normalizeEmail_(e)).filter(Boolean);
+  } else {
+    rawList = String(input)
+      .split(/[,;\s]+/)
+      .map((e) => normalizeEmail_(e))
+      .filter(Boolean);
   }
-  return String(input)
-    .split(/[,;\s]+/)
-    .map((e) => normalizeEmail_(e))
-    .filter(Boolean);
+  const seen = {};
+  const out = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const email = rawList[i];
+    if (!seen[email]) {
+      seen[email] = true;
+      out.push(email);
+    }
+  }
+  return out;
+}
+
+function normalizeOperatorName_(rawName, plant, location) {
+  const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  const low = cleaned.toLowerCase();
+  const canonPlant = canonicalPlantName_(plant || '');
+  const canonLoc = canonicalLocationName_(location || '');
+  if (canonPlant === 'NGM' && canonLoc === 'pune') {
+    if (low === 'not share operator name' || low.indexOf('not share') === 0) {
+      return 'Swapnil Bade';
+    }
+  }
+  if (canonPlant === 'PGTL') {
+    if (low === 'n/a' || low === 'na' || low === 'n.a.' || low === 'n.a') {
+      return 'Sams Nizami';
+    }
+  }
+  return cleaned;
 }
 
 function sendSystemEmail_(toEmails, ccEmails, subject, htmlBody, plainBody, attachments) {
@@ -528,7 +562,20 @@ function getConfig_(payload) {
     }
   }
 
-  // 4. Also discover active plants and locations from defect reports tab so no recorded data is missed
+  // 4. Also discover active plants, locations, and operators from defect reports tab so no recorded data is missed
+  config.operatorsFromData = {};
+  const addDataOperator_ = function(locVal, plantVal, rawOp) {
+    const p = canonicalPlantName_(plantVal || '');
+    const l = String(locVal || '').trim() || 'Pune';
+    if (!p) return;
+    const op = normalizeOperatorName_(rawOp || '', p, l);
+    if (!op || op.toLowerCase() === 'unknown' || op === '-') return;
+    config.operatorsFromData[l] = config.operatorsFromData[l] || {};
+    config.operatorsFromData[l][p] = config.operatorsFromData[l][p] || [];
+    if (config.operatorsFromData[l][p].indexOf(op) < 0) {
+      config.operatorsFromData[l][p].push(op);
+    }
+  };
   if (!payload.skipReportScan) {
   try {
     const repSh = ensureTab_(TAB.reports, ['timestamp', 'plant', 'location', 'line']);
@@ -537,6 +584,7 @@ function getConfig_(payload) {
       const p = String(repRows[i][1] || '').trim();
       const l = String(repRows[i][2] || '').trim();
       const ln = String(repRows[i][3] || '').trim();
+      const op = String(repRows[i][10] || '').trim();
       if (!p && !l) continue;
       if (p) {
         config.plants[p] = config.plants[p] || { locations: [], lines: [] };
@@ -552,6 +600,15 @@ function getConfig_(payload) {
           config.locations[l].plants[p].lines.push(ln);
         }
       }
+      if (op) addDataOperator_(l, p, op);
+    }
+  } catch (_) {}
+  try {
+    const fbRes = fetchFirebaseReports_();
+    if (fbRes && fbRes.ok && Array.isArray(fbRes.reports)) {
+      fbRes.reports.forEach(function(r) {
+        addDataOperator_(r.location || 'Pune', r.plant || '', r.operatorName || '');
+      });
     }
   } catch (_) {}
   }
@@ -615,6 +672,18 @@ function getConfig_(payload) {
     } else {
       config.productCatalog[productName] = payload;
     }
+  }
+  config.operatorsByPlant = {};
+  const opSh = ensureTab_(TAB.operatorsByPlant, ['location', 'plant', 'operatorsCsv', 'updatedAt']);
+  const opRows = opSh.getDataRange().getValues();
+  for (let i = 1; i < opRows.length; i++) {
+    const loc = String(opRows[i][0] || '').trim() || '*';
+    const plant = String(opRows[i][1] || '').trim();
+    const csv = String(opRows[i][2] || '').trim();
+    if (!plant) continue;
+    const ops = csv ? csv.split(',').map(function(s) { return s.trim(); }).filter(Boolean) : [];
+    config.operatorsByPlant[loc] = config.operatorsByPlant[loc] || {};
+    config.operatorsByPlant[loc][plant] = ops;
   }
   applySetupSheetOverrides_(config, getRowsAsObjects_(setupSheetSh));
   rebuildPlantsFromLocations_(config);
@@ -962,14 +1031,16 @@ function readSheetDefectRows_(maxRows) {
     }
     if (!Number.isFinite(qty) || qty <= 0) qty = 1;
 
-    const rawTs = values[i][0] || rawObj.timestamp || '';
-    const parsedTs = parseRecordDate_(rawTs);
+    const rawTs = (rawObj && rawObj.timestamp) ? rawObj.timestamp : (values[i][0] || '');
+    const parsedTs = parseRecordDate_(rawTs) || parseRecordDate_(values[i][0]);
     const isoTs = parsedTs ? parsedTs.toISOString() : String(rawTs || '');
 
+    const rowPlant = String(values[i][1] || rawObj.plant || '').trim();
+    const rowLoc = String(values[i][2] || rawObj.location || '').trim();
     out.push({
       timestamp: isoTs,
-      plant: String(values[i][1] || rawObj.plant || '').trim(),
-      location: String(values[i][2] || rawObj.location || '').trim(),
+      plant: rowPlant,
+      location: rowLoc,
       productionLine: String(values[i][3] || rawObj.productionLine || rawObj.line || '').trim(),
       type: String(values[i][4] || rawObj.type || '').trim(),
       defectType: String(values[i][5] || rawObj.defectType || '').trim(),
@@ -977,7 +1048,7 @@ function readSheetDefectRows_(maxRows) {
       severity: String(values[i][7] || rawObj.severity || '').trim(),
       shift: String(values[i][8] || rawObj.shift || '').trim(),
       action: String(values[i][9] || rawObj.action || '').trim(),
-      operatorName: String(values[i][10] || rawObj.operatorName || '').trim(),
+      operatorName: normalizeOperatorName_(values[i][10] || rawObj.operatorName || '', rowPlant, rowLoc),
       reportedBy: String(values[i][11] || rawObj.reportedBy || '').trim(),
       quantity: qty
     });
@@ -1000,10 +1071,12 @@ function getFirebaseRtdbBaseUrl_() {
 function normalizeFirebaseDefectRecord_(rec, fallbackPlant, fallbackLocation) {
   rec = rec || {};
   const qty = Number(rec.quantity);
+  const fbPlant = canonicalPlantName_(rec.plant || fallbackPlant || 'PGTL');
+  const fbLoc = fallbackLocation || rec.location || 'Pune';
   return {
     timestamp: rec.timestamp || rec.createdAt || '',
-    plant: canonicalPlantName_(rec.plant || fallbackPlant || 'PGTL'),
-    location: fallbackLocation || rec.location || 'Pune',
+    plant: fbPlant,
+    location: fbLoc,
     productionLine: String(rec.productionLine || rec.line || '').trim(),
     type: String(rec.type || rec.unitType || rec.unit || '').trim(),
     defectType: String(rec.defectType || '').trim(),
@@ -1011,7 +1084,7 @@ function normalizeFirebaseDefectRecord_(rec, fallbackPlant, fallbackLocation) {
     severity: String(rec.severity || '').trim(),
     shift: String(rec.shift || '').trim(),
     action: String(rec.action || '').trim(),
-    operatorName: String(rec.operatorName || '').trim(),
+    operatorName: normalizeOperatorName_(rec.operatorName || '', fbPlant, fbLoc),
     reportedBy: String(rec.reportedBy || '').trim(),
     quantity: Number.isFinite(qty) && qty > 0 ? qty : 1
   };
@@ -1036,49 +1109,57 @@ function fetchFirebaseReports_() {
     return { ok: false, reports: [], error: 'FIREBASE_RTDB_URL not configured' };
   }
 
-  try {
-    const out = [];
-    const reqs = [
-      { url: baseUrl + '/leakageReports.json', method: 'get', muteHttpExceptions: true },
-      { url: baseUrl + '/leakageReportsByPlant.json', method: 'get', muteHttpExceptions: true }
-    ];
-    const responses = (typeof UrlFetchApp.fetchAll === 'function')
-      ? UrlFetchApp.fetchAll(reqs)
-      : reqs.map(function(r) { return UrlFetchApp.fetch(r.url, { method: 'get', muteHttpExceptions: true }); });
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const out = [];
+      const reqs = [
+        { url: baseUrl + '/leakageReports.json', method: 'get', muteHttpExceptions: true },
+        { url: baseUrl + '/leakageReportsByPlant.json', method: 'get', muteHttpExceptions: true }
+      ];
+      const responses = (typeof UrlFetchApp.fetchAll === 'function')
+        ? UrlFetchApp.fetchAll(reqs)
+        : reqs.map(function(r) { return UrlFetchApp.fetch(r.url, { method: 'get', muteHttpExceptions: true }); });
 
-    const legCode = responses[0].getResponseCode();
-    if (legCode < 200 || legCode >= 300) throw new Error('Firebase HTTP ' + legCode + ' on leakageReports');
-    const legacy = JSON.parse(responses[0].getContentText() || 'null');
-    if (legacy && typeof legacy === 'object') {
-      Object.keys(legacy).forEach(function(k) {
-        const entry = legacy[k];
-        if (!entry || typeof entry !== 'object') return;
-        // Business rule: all Firebase main dashboard data belongs to Pune scope.
-        out.push(normalizeFirebaseDefectRecord_(entry, entry.plant || 'PGTL', 'Pune'));
-      });
-    }
-
-    const segCode = responses[1].getResponseCode();
-    if (segCode < 200 || segCode >= 300) throw new Error('Firebase HTTP ' + segCode + ' on leakageReportsByPlant');
-    const segregated = JSON.parse(responses[1].getContentText() || 'null');
-    if (segregated && typeof segregated === 'object') {
-      Object.keys(segregated).forEach(function(plantKey) {
-        const plantReports = segregated[plantKey];
-        if (!plantReports || typeof plantReports !== 'object') return;
-        Object.keys(plantReports).forEach(function(k) {
-          const entry = plantReports[k];
+      const legCode = responses[0].getResponseCode();
+      if (legCode < 200 || legCode >= 300) throw new Error('Firebase HTTP ' + legCode + ' on leakageReports');
+      const legacy = JSON.parse(responses[0].getContentText() || 'null');
+      if (legacy && typeof legacy === 'object') {
+        Object.keys(legacy).forEach(function(k) {
+          const entry = legacy[k];
           if (!entry || typeof entry !== 'object') return;
           // Business rule: all Firebase main dashboard data belongs to Pune scope.
-          out.push(normalizeFirebaseDefectRecord_(entry, entry.plant || plantKey, 'Pune'));
+          out.push(normalizeFirebaseDefectRecord_(entry, entry.plant || 'PGTL', 'Pune'));
         });
-      });
-    }
+      }
 
-    return { ok: true, reports: out };
-  } catch (err) {
-    Logger.log('fetchFirebaseReports_ error: ' + (err && err.message ? err.message : err));
-    return { ok: false, reports: [], error: err && err.message ? err.message : String(err) };
+      const segCode = responses[1].getResponseCode();
+      if (segCode < 200 || segCode >= 300) throw new Error('Firebase HTTP ' + segCode + ' on leakageReportsByPlant');
+      const segregated = JSON.parse(responses[1].getContentText() || 'null');
+      if (segregated && typeof segregated === 'object') {
+        Object.keys(segregated).forEach(function(plantKey) {
+          const plantReports = segregated[plantKey];
+          if (!plantReports || typeof plantReports !== 'object') return;
+          Object.keys(plantReports).forEach(function(k) {
+            const entry = plantReports[k];
+            if (!entry || typeof entry !== 'object') return;
+            // Business rule: all Firebase main dashboard data belongs to Pune scope.
+            out.push(normalizeFirebaseDefectRecord_(entry, entry.plant || plantKey, 'Pune'));
+          });
+        });
+      }
+
+      return { ok: true, reports: out };
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) {
+        try { Utilities.sleep(800); } catch (_) {}
+      }
+    }
   }
+  const errMsg = lastErr && lastErr.message ? lastErr.message : String(lastErr || 'Unknown Firebase error');
+  Logger.log('fetchFirebaseReports_ error: ' + errMsg);
+  return { ok: false, reports: [], error: errMsg };
 }
 
 function getAllDefectReportsForReport_() {
@@ -1224,6 +1305,23 @@ function syncSettings_(payload) {
   const uiSecurity = settings.uiSecurity || {};
   uiSettingsSh.appendRow(['settingsPin', String(uiSecurity.settingsPin || '1234'), new Date()]);
   uiSettingsSh.appendRow(['excelPin', String(uiSecurity.excelPin || '1234'), new Date()]);
+
+  const operatorsByPlant = settings.operatorsByPlant || {};
+  const opSh = ensureTab_(TAB.operatorsByPlant, ['location', 'plant', 'operatorsCsv', 'updatedAt']);
+  clearDataRows_(opSh);
+  Object.keys(operatorsByPlant).forEach((loc) => {
+    const pMap = operatorsByPlant[loc] || {};
+    if (Array.isArray(pMap)) {
+      opSh.appendRow(['*', loc, pMap.join(','), new Date()]);
+      return;
+    }
+    Object.keys(pMap).forEach((plant) => {
+      const arr = Array.isArray(pMap[plant]) ? pMap[plant] : [];
+      if (arr.length) {
+        opSh.appendRow([loc, plant, arr.join(','), new Date()]);
+      }
+    });
+  });
 
   if (settings.monthlyReportSettings) {
     try {
@@ -1499,6 +1597,7 @@ function computePlantMetrics_(records) {
   const shiftCounts = {};
   const unitCounts = {};
   const jointCounts = {};
+  const operatorCounts = {};
 
   records.forEach(function(r) {
     const qty = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
@@ -1529,6 +1628,9 @@ function computePlantMetrics_(records) {
     if (joint) {
       jointCounts[joint] = (jointCounts[joint] || 0) + qty;
     }
+
+    const op = normalizeOperatorName_(r.operatorName || '', r.plant, r.location) || 'Unknown';
+    operatorCounts[op] = (operatorCounts[op] || 0) + qty;
   });
 
   const sortedDefects = Object.keys(defectCounts).map(function(k) {
@@ -1551,6 +1653,10 @@ function computePlantMetrics_(records) {
     return { name: k, count: jointCounts[k] };
   }).sort(function(a, b) { return b.count - a.count; }).slice(0, 5);
 
+  const sortedOperators = Object.keys(operatorCounts).map(function(k) {
+    return { name: k, count: operatorCounts[k], pct: totalLeaks > 0 ? Math.round((operatorCounts[k] / totalLeaks) * 100) : 0 };
+  }).sort(function(a, b) { return b.count - a.count; });
+
   return {
     totalLeaks: totalLeaks,
     criticalCount: criticalCount,
@@ -1563,8 +1669,54 @@ function computePlantMetrics_(records) {
     sortedUnits: sortedUnits,
     sortedLines: sortedLines,
     sortedShifts: sortedShifts,
-    sortedJoints: sortedJoints
+    sortedJoints: sortedJoints,
+    sortedOperators: sortedOperators
   };
+}
+
+function buildSixMonthBucketsIst_(targetYear, targetMonth) {
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const buckets = [];
+  for (let offset = 5; offset >= 0; offset--) {
+    let m = targetMonth - offset;
+    let y = targetYear;
+    while (m <= 0) {
+      m += 12;
+      y -= 1;
+    }
+    const b = getIstMonthBounds_(y, m);
+    buckets.push({
+      year: y,
+      month: m,
+      label: shortMonths[m - 1] + "'" + String(y).slice(-2),
+      isCurrentReportMonth: offset === 0,
+      startDate: b.startDate,
+      endDate: b.endDate
+    });
+  }
+  return buckets;
+}
+
+function computeSixMonthCountsForGroup_(allReports, canonLoc, canonPlant, buckets) {
+  const counts = buckets.map(function() { return 0; });
+  let total = 0;
+  (allReports || []).forEach(function(r) {
+    const rLoc = canonicalLocationName_(r.location || '');
+    const rPlant = canonicalPlantName_(r.plant || '');
+    if (canonLoc && rLoc !== canonLoc) return;
+    if (rPlant.toLowerCase() !== canonPlant.toLowerCase()) return;
+    const dt = parseRecordDate_(r.timestamp);
+    if (!dt) return;
+    const qty = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
+    for (let i = 0; i < buckets.length; i++) {
+      if (dt >= buckets[i].startDate && dt <= buckets[i].endDate) {
+        counts[i] += qty;
+        total += qty;
+        break;
+      }
+    }
+  });
+  return { counts: counts, total: total };
 }
 
 function buildSinglePlantSectionHtml_(grp, monthLabel, isMultiPlant) {
@@ -1576,220 +1728,63 @@ function buildSinglePlantSectionHtml_(grp, monthLabel, isMultiPlant) {
 
   if (totalLeaks === 0) {
     return [
-      '<div style="background:#f0fdf4;border:1px solid #86efac;border-left:5px solid #22c55e;border-radius:10px;padding:22px 24px;margin-bottom:18px;">',
-      '  <div style="display:inline-block;background:#22c55e;color:#ffffff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:10px;">',
-      '    ZERO DEFECT STATUS',
-      '  </div>',
-      '  <div style="font-size:16px;font-weight:800;color:#15803d;line-height:1.4;margin-bottom:8px;">',
-      '    <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage entries have been recorded in the AC Leakage Monitoring System for this month.',
-      '  </div>',
-      '  <div style="font-size:13px;color:#166534;line-height:1.6;">',
-      '    During the reporting month of <b>' + escapeHtml_(monthLabel) + '</b>, all production lines and shifts operated completely leak-free with <b>0 defect entries logged</b> for <b>' + plantName + ' (' + locationName + ')</b>.',
-      '  </div>',
-      '  <div style="margin-top:14px;padding-top:12px;border-top:1px solid #bbf7d0;display:flex;gap:18px;font-size:12px;color:#15803d;">',
-      '    <span><b>Plant:</b> ' + plantName + '</span>',
-      '    <span><b>Location:</b> ' + locationName + '</span>',
-      '    <span><b>Monthly Incidents:</b> 0 (Clean Operation)</span>',
-      '  </div>',
+      '<div style="background:#f0fdf4;border:1px solid #86efac;border-left:4px solid #22c55e;border-radius:8px;padding:10px 14px;margin-bottom:10px;">',
+      '  <span style="display:inline-block;background:#22c55e;color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;text-transform:uppercase;margin-right:8px;">ZERO DEFECT</span>',
+      '  <span style="font-size:12px;font-weight:700;color:#15803d;">' + plantName + ' (' + locationName + '):</span>',
+      '  <span style="font-size:12px;color:#166534;"> 0 leakage entries recorded during <b>' + escapeHtml_(monthLabel) + '</b>.</span>',
       '</div>'
-    ].join('\n');
+    ].join('');
   }
 
-  // Active defects tables
-  let defectRowsHtml = '';
-  metrics.sortedDefects.forEach(function(d, idx) {
-    const barColor = idx === 0 ? '#4f46e5' : idx === 1 ? '#06b6d4' : '#64748b';
-    defectRowsHtml += [
-      '<tr style="border-bottom:1px solid #f1f5f9;">',
-      '  <td style="padding:10px 12px;color:#1e293b;font-weight:600;font-size:13px;">' + escapeHtml_(d.name) + '</td>',
-      '  <td style="padding:10px 12px;text-align:center;font-weight:700;color:#0f172a;font-size:13px;">' + d.count + '</td>',
-      '  <td style="padding:10px 12px;width:140px;">',
-      '    <div style="display:flex;align-items:center;gap:8px;">',
-      '      <div style="flex:1;background:#e2e8f0;border-radius:999px;height:8px;overflow:hidden;">',
-      '        <div style="background:' + barColor + ';width:' + Math.min(100, d.pct) + '%;height:8px;border-radius:999px;"></div>',
-      '      </div>',
-      '      <span style="font-size:11px;font-weight:700;color:#475569;width:32px;text-align:right;">' + d.pct + '%</span>',
-      '    </div>',
-      '  </td>',
-      '</tr>'
-    ].join('');
-  });
+  const miniRows = function(items, maxItems, showPct) {
+    const slice = (items || []).slice(0, maxItems || 6);
+    if (!slice.length) return '<tr><td colspan="2" style="padding:6px 8px;color:#64748b;font-size:11px;text-align:center;">No data</td></tr>';
+    return slice.map(function(it) {
+      const val = showPct ? (it.count + ' <span style="color:#64748b;font-weight:500;">(' + it.pct + '%)</span>') : String(it.count);
+      return '<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:5px 8px;color:#1e293b;font-size:11px;">' + escapeHtml_(it.name) + '</td><td style="padding:5px 8px;text-align:right;font-weight:700;color:#0f172a;font-size:11px;white-space:nowrap;">' + val + '</td></tr>';
+    }).join('');
+  };
 
-  let unitRowsHtml = '';
-  metrics.sortedUnits.forEach(function(u, idx) {
-    const barColor = idx === 0 ? '#10b981' : idx === 1 ? '#3b82f6' : '#8b5cf6';
-    unitRowsHtml += [
-      '<tr style="border-bottom:1px solid #f1f5f9;">',
-      '  <td style="padding:9px 12px;color:#1e293b;font-weight:600;font-size:13px;">' + escapeHtml_(u.name) + '</td>',
-      '  <td style="padding:9px 12px;text-align:center;font-weight:700;color:#0f172a;font-size:13px;">' + u.count + '</td>',
-      '  <td style="padding:9px 12px;width:120px;">',
-      '    <div style="display:flex;align-items:center;gap:6px;">',
-      '      <div style="flex:1;background:#e2e8f0;border-radius:999px;height:7px;overflow:hidden;">',
-      '        <div style="background:' + barColor + ';width:' + Math.min(100, u.pct) + '%;height:7px;border-radius:999px;"></div>',
-      '      </div>',
-      '      <span style="font-size:11px;font-weight:700;color:#475569;width:30px;text-align:right;">' + u.pct + '%</span>',
-      '    </div>',
-      '  </td>',
-      '</tr>'
-    ].join('');
-  });
+  const kpiStrip = [
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">',
+    '  <tr>',
+    '    <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#1d4ed8;font-weight:700;">TOTAL</div><div style="font-size:16px;font-weight:800;color:#1e3a8a;">' + totalLeaks + '</div></td>',
+    '    <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#b91c1c;font-weight:700;">CRITICAL</div><div style="font-size:16px;font-weight:800;color:#991b1b;">' + metrics.criticalCount + '</div></td>',
+    '    <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#c2410c;font-weight:700;">MAJOR</div><div style="font-size:16px;font-weight:800;color:#9a3412;">' + metrics.majorCount + '</div></td>',
+    '    <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#15803d;font-weight:700;">MINOR</div><div style="font-size:16px;font-weight:800;color:#166534;">' + metrics.minorCount + '</div></td>',
+    '    <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#a16207;font-weight:700;">REWORK</div><div style="font-size:16px;font-weight:800;color:#854d0e;">' + metrics.reworkCount + '</div></td>',
+    '    <td style="padding:7px 8px;text-align:center;"><div style="font-size:9px;color:#be185d;font-weight:700;">SCRAP</div><div style="font-size:16px;font-weight:800;color:#9d174d;">' + metrics.scrapCount + '</div></td>',
+    '  </tr>',
+    '</table>'
+  ].join('');
 
-  let lineRowsHtml = '';
-  metrics.sortedLines.forEach(function(l) {
-    lineRowsHtml += [
-      '<tr style="border-bottom:1px solid #f1f5f9;">',
-      '  <td style="padding:9px 12px;color:#334155;font-weight:500;font-size:13px;">' + escapeHtml_(l.name) + '</td>',
-      '  <td style="padding:9px 12px;text-align:right;font-weight:700;color:#0f172a;font-size:13px;">' + l.count + '</td>',
-      '</tr>'
+  const compactBox = function(title, rowsHtml) {
+    return [
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;margin-bottom:8px;">',
+      '  <thead style="background:#f1f5f9;"><tr><th colspan="2" style="padding:5px 8px;text-align:left;font-size:10px;text-transform:uppercase;color:#334155;font-weight:800;">' + title + '</th></tr></thead>',
+      '  <tbody>' + rowsHtml + '</tbody>',
+      '</table>'
     ].join('');
-  });
+  };
 
-  let shiftRowsHtml = '';
-  metrics.sortedShifts.forEach(function(s) {
-    shiftRowsHtml += [
-      '<tr style="border-bottom:1px solid #f1f5f9;">',
-      '  <td style="padding:9px 12px;color:#334155;font-weight:500;font-size:13px;">' + escapeHtml_(s.name) + '</td>',
-      '  <td style="padding:9px 12px;text-align:right;font-weight:700;color:#0f172a;font-size:13px;">' + s.count + '</td>',
-      '</tr>'
-    ].join('');
-  });
-
-  let jointRowsHtml = '';
-  if (metrics.sortedJoints.length > 0) {
-    metrics.sortedJoints.forEach(function(j) {
-      jointRowsHtml += [
-        '<tr style="border-bottom:1px solid #f1f5f9;">',
-        '  <td style="padding:8px 12px;color:#334155;font-weight:600;font-size:12px;">' + escapeHtml_(j.name) + '</td>',
-        '  <td style="padding:8px 12px;text-align:right;font-weight:700;color:#dc2626;font-size:12px;">' + j.count + '</td>',
-        '</tr>'
-      ].join('');
-    });
-  }
+  const shiftSummary = metrics.sortedShifts.map(function(s) {
+    return escapeHtml_(s.name) + ': <b>' + s.count + '</b>';
+  }).join(' &nbsp;|&nbsp; ');
 
   return [
-    '<!-- KPI Metric Cards Grid (6 cards) -->',
-    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">',
+    kpiStrip,
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:6px;">',
     '  <tr>',
-    '    <td width="33.33%" style="padding:4px;">',
-    '      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 8px;text-align:center;">',
-    '        <div style="font-size:11px;font-weight:700;color:#1d4ed8;text-transform:uppercase;">TOTAL LEAKS</div>',
-    '        <div style="font-size:24px;font-weight:900;color:#1e3a8a;margin-top:2px;">' + totalLeaks + '</div>',
-    '      </div>',
-    '    </td>',
-    '    <td width="33.33%" style="padding:4px;">',
-    '      <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 8px;text-align:center;">',
-    '        <div style="font-size:11px;font-weight:700;color:#b91c1c;text-transform:uppercase;">CRITICAL</div>',
-    '        <div style="font-size:24px;font-weight:900;color:#991b1b;margin-top:2px;">' + metrics.criticalCount + '</div>',
-    '      </div>',
-    '    </td>',
-    '    <td width="33.33%" style="padding:4px;">',
-    '      <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px 8px;text-align:center;">',
-    '        <div style="font-size:11px;font-weight:700;color:#c2410c;text-transform:uppercase;">MAJOR</div>',
-    '        <div style="font-size:24px;font-weight:900;color:#9a3412;margin-top:2px;">' + metrics.majorCount + '</div>',
-    '      </div>',
-    '    </td>',
-    '  </tr>',
-    '  <tr>',
-    '    <td width="33.33%" style="padding:4px;">',
-    '      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 8px;text-align:center;">',
-    '        <div style="font-size:11px;font-weight:700;color:#15803d;text-transform:uppercase;">MINOR</div>',
-    '        <div style="font-size:24px;font-weight:900;color:#166534;margin-top:2px;">' + metrics.minorCount + '</div>',
-    '      </div>',
-    '    </td>',
-    '    <td width="33.33%" style="padding:4px;">',
-    '      <div style="background:#fefce8;border:1px solid #fef08a;border-radius:10px;padding:12px 8px;text-align:center;">',
-    '        <div style="font-size:11px;font-weight:700;color:#a16207;text-transform:uppercase;">REWORK</div>',
-    '        <div style="font-size:24px;font-weight:900;color:#854d0e;margin-top:2px;">' + metrics.reworkCount + '</div>',
-    '      </div>',
-    '    </td>',
-    '    <td width="33.33%" style="padding:4px;">',
-    '      <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:10px;padding:12px 8px;text-align:center;">',
-    '        <div style="font-size:11px;font-weight:700;color:#be185d;text-transform:uppercase;">SCRAP</div>',
-    '        <div style="font-size:24px;font-weight:900;color:#9d174d;margin-top:2px;">' + metrics.scrapCount + '</div>',
-    '      </div>',
-    '    </td>',
+    '    <td width="50%" valign="top" style="padding-right:5px;">' + compactBox('Unit Breakdown', miniRows(metrics.sortedUnits, 6, true)) + compactBox('Line Breakdown', miniRows(metrics.sortedLines, 6, false)) + '</td>',
+    '    <td width="50%" valign="top" style="padding-left:5px;">' + compactBox('Defect Categories', miniRows(metrics.sortedDefects, 6, true)) + compactBox('Top Leakage Joints', miniRows(metrics.sortedJoints, 5, false)) + '</td>',
     '  </tr>',
     '</table>',
-    '',
-    '<!-- Unit Type & Defect Breakdown -->',
-    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">',
-    '  <tr>',
-    '    <td width="50%" valign="top" style="padding-right:8px;">',
-    '      <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Unit Type Breakdown</div>',
-    '      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">',
-    '        <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">',
-    '          <tr>',
-    '            <th style="padding:8px 10px;text-align:left;">Unit Type</th>',
-    '            <th style="padding:8px 6px;text-align:center;">Count</th>',
-    '            <th style="padding:8px 10px;text-align:left;">Share</th>',
-    '          </tr>',
-    '        </thead>',
-    '        <tbody>' + (unitRowsHtml || '<tr><td colspan="3" style="padding:10px;text-align:center;color:#64748b;">No unit data.</td></tr>') + '</tbody>',
-    '      </table>',
-    '    </td>',
-    '    <td width="50%" valign="top" style="padding-left:8px;">',
-    '      <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Defect Categories</div>',
-    '      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">',
-    '        <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">',
-    '          <tr>',
-    '            <th style="padding:8px 10px;text-align:left;">Category</th>',
-    '            <th style="padding:8px 6px;text-align:center;">Count</th>',
-    '            <th style="padding:8px 10px;text-align:left;">Share</th>',
-    '          </tr>',
-    '        </thead>',
-    '        <tbody>' + (defectRowsHtml || '<tr><td colspan="3" style="padding:10px;text-align:center;color:#64748b;">No defect data.</td></tr>') + '</tbody>',
-    '      </table>',
-    '    </td>',
-    '  </tr>',
-    '</table>',
-    '',
-    '<!-- Line Breakdown & Shift Tables -->',
-    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">',
-    '  <tr>',
-    '    <td width="50%" valign="top" style="padding-right:8px;">',
-    '      <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Line Breakdown</div>',
-    '      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">',
-    '        <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">',
-    '          <tr>',
-    '            <th style="padding:8px 12px;text-align:left;">Line</th>',
-    '            <th style="padding:8px 12px;text-align:right;">Leaks</th>',
-    '          </tr>',
-    '        </thead>',
-    '        <tbody>' + (lineRowsHtml || '<tr><td colspan="2" style="padding:10px;text-align:center;color:#64748b;">No line records.</td></tr>') + '</tbody>',
-    '      </table>',
-    '    </td>',
-    '    <td width="50%" valign="top" style="padding-left:8px;">',
-    '      <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Shift Distribution</div>',
-    '      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">',
-    '        <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">',
-    '          <tr>',
-    '            <th style="padding:8px 12px;text-align:left;">Shift</th>',
-    '            <th style="padding:8px 12px;text-align:right;">Leaks</th>',
-    '          </tr>',
-    '        </thead>',
-    '        <tbody>' + (shiftRowsHtml || '<tr><td colspan="2" style="padding:10px;text-align:center;color:#64748b;">No shift records.</td></tr>') + '</tbody>',
-    '      </table>',
-    '    </td>',
-    '  </tr>',
-    '</table>',
-    jointRowsHtml ? [
-      '<div style="margin-bottom:18px;">',
-      '  <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Top Leakage Joints</div>',
-      '  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">',
-      '    <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">',
-      '      <tr>',
-      '        <th style="padding:8px 12px;text-align:left;">Joint / Location</th>',
-      '        <th style="padding:8px 12px;text-align:right;">Leak Frequency</th>',
-      '      </tr>',
-      '    </thead>',
-      '    <tbody>' + jointRowsHtml + '</tbody>',
-      '  </table>',
-      '</div>'
-    ].join('') : ''
+    compactBox('Operator-wise Leakage (' + plantName + ')', miniRows(metrics.sortedOperators, 15, true)),
+    shiftSummary ? ('<div style="font-size:11px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;"><b>Shift Distribution:</b> ' + shiftSummary + '</div>') : ''
   ].join('\n');
 }
 
-function buildMonthlyReportHtml_(plantOrGroups, locationName, monthLabel, records, totalLeaks) {
+function buildMonthlyReportHtml_(plantOrGroups, locationName, monthLabel, records, totalLeaks, sixMonthBuckets) {
   let groups = [];
   if (Array.isArray(plantOrGroups)) {
     groups = plantOrGroups;
@@ -1801,7 +1796,6 @@ function buildMonthlyReportHtml_(plantOrGroups, locationName, monthLabel, record
     }];
   }
 
-  // Calculate grand totals across all plants in this email
   let grandTotalLeaks = 0;
   let grandCritical = 0;
   let grandMajor = 0;
@@ -1826,97 +1820,156 @@ function buildMonthlyReportHtml_(plantOrGroups, locationName, monthLabel, record
   });
 
   const isMultiPlant = groups.length > 1;
-  const generatedDate = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMM yyyy, hh:mm a');
+  const generatedDate = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd MMM yyyy, hh:mm a') + ' IST';
 
-  // Locations label
   const uniqueLocations = [];
   groups.forEach(function(g) {
     const loc = g.location || 'Pune';
     if (uniqueLocations.indexOf(loc) < 0) uniqueLocations.push(loc);
   });
   const locDisplay = uniqueLocations.join(', ');
-
-  // Plants label
   const plantNames = groups.map(function(g) { return g.plant; });
   const plantDisplay = isMultiPlant ? plantNames.join(', ') : (plantNames[0] || 'PGTL');
 
-  // Header Subtitle Badges
-  const locBadge = '<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;color:#ffffff;margin-right:8px;margin-bottom:6px;"><b style="color:#93c5fd;">LOCATION:</b> ' + escapeHtml_(locDisplay) + '</span>';
-  const plantBadge = '<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;color:#ffffff;margin-right:8px;margin-bottom:6px;"><b style="color:#93c5fd;">' + (isMultiPlant ? 'PLANTS (' + groups.length + '):' : 'PLANT:') + '</b> ' + escapeHtml_(plantDisplay) + '</span>';
-  const periodBadge = '<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;color:#ffffff;margin-bottom:6px;"><b style="color:#93c5fd;">PERIOD:</b> ' + escapeHtml_(monthLabel) + '</span>';
+  const locBadge = '<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#ffffff;margin-right:6px;margin-bottom:4px;"><b style="color:#93c5fd;">LOCATION:</b> ' + escapeHtml_(locDisplay) + '</span>';
+  const plantBadge = '<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#ffffff;margin-right:6px;margin-bottom:4px;"><b style="color:#93c5fd;">' + (isMultiPlant ? 'PLANTS (' + groups.length + '):' : 'PLANT:') + '</b> ' + escapeHtml_(plantDisplay) + '</span>';
+  const periodBadge = '<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#ffffff;margin-bottom:4px;"><b style="color:#93c5fd;">PERIOD:</b> ' + escapeHtml_(monthLabel) + '</span>';
 
-  // Multi-Plant Executive Overview Table
-  let multiPlantSummaryTable = '';
-  if (isMultiPlant) {
-    const summaryRows = groupMetricsList.map(function(item) {
-      const pName = escapeHtml_(item.grp.plant);
-      const lName = escapeHtml_(item.grp.location);
-      const m = item.metrics;
-      const isClean = m.totalLeaks === 0;
-      const statusBadge = isClean
-        ? '<span style="display:inline-block;background:#dcfce7;color:#166534;font-weight:700;padding:3px 8px;border-radius:6px;font-size:11px;"><span style="color:#16a34a;font-weight:bold;margin-right:4px;">&#10003;</span>Zero Leakage</span>'
-        : '<span style="display:inline-block;background:#fee2e2;color:#991b1b;font-weight:700;padding:3px 8px;border-radius:6px;font-size:11px;">' + m.totalLeaks + ' Leaks Logged</span>';
+  // Consolidated Plant Summary Table (shown for single & multi-plant for a crisp overview)
+  const summaryRows = groupMetricsList.map(function(item) {
+    const pName = escapeHtml_(item.grp.plant);
+    const lName = escapeHtml_(item.grp.location);
+    const m = item.metrics;
+    const isClean = m.totalLeaks === 0;
+    const statusBadge = isClean
+      ? '<span style="display:inline-block;background:#dcfce7;color:#166534;font-weight:700;padding:2px 7px;border-radius:4px;font-size:10px;">&#10003; Zero</span>'
+      : '<span style="display:inline-block;background:#fee2e2;color:#991b1b;font-weight:700;padding:2px 7px;border-radius:4px;font-size:10px;">' + m.totalLeaks + ' Leaks</span>';
+    return [
+      '<tr style="border-bottom:1px solid #e2e8f0;">',
+      '  <td style="padding:7px 8px;font-weight:700;color:#0f172a;">' + pName + '</td>',
+      '  <td style="padding:7px 6px;color:#475569;">' + lName + '</td>',
+      '  <td style="padding:7px 6px;text-align:center;font-weight:800;color:' + (isClean ? '#166534' : '#1e3a8a') + ';">' + m.totalLeaks + '</td>',
+      '  <td style="padding:7px 6px;text-align:center;font-weight:700;color:#991b1b;">' + m.criticalCount + '</td>',
+      '  <td style="padding:7px 6px;text-align:center;font-weight:700;color:#9a3412;">' + m.majorCount + '</td>',
+      '  <td style="padding:7px 6px;text-align:center;font-weight:700;color:#166534;">' + m.minorCount + '</td>',
+      '  <td style="padding:7px 6px;text-align:center;font-weight:700;color:#854d0e;">' + m.reworkCount + '</td>',
+      '  <td style="padding:7px 6px;text-align:center;font-weight:700;color:#9d174d;">' + m.scrapCount + '</td>',
+      '  <td style="padding:7px 8px;">' + statusBadge + '</td>',
+      '</tr>'
+    ].join('');
+  }).join('\n');
+
+  const multiPlantSummaryTable = [
+    '<div style="margin-bottom:16px;">',
+    '  <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.4px;">',
+    (isMultiPlant ? 'Consolidated Plant Summary (' + groups.length + ' Plants)' : 'Plant Monthly Summary'),
+    '  </div>',
+    '  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;font-size:11px;">',
+    '    <thead style="background:#1e293b;color:#ffffff;text-transform:uppercase;font-size:10px;">',
+    '      <tr>',
+    '        <th style="padding:7px 8px;text-align:left;">Plant</th>',
+    '        <th style="padding:7px 6px;text-align:left;">Location</th>',
+    '        <th style="padding:7px 6px;text-align:center;">Total</th>',
+    '        <th style="padding:7px 6px;text-align:center;">Crit</th>',
+    '        <th style="padding:7px 6px;text-align:center;">Maj</th>',
+    '        <th style="padding:7px 6px;text-align:center;">Min</th>',
+    '        <th style="padding:7px 6px;text-align:center;">Rework</th>',
+    '        <th style="padding:7px 6px;text-align:center;">Scrap</th>',
+    '        <th style="padding:7px 8px;text-align:left;">Status</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    summaryRows,
+    isMultiPlant ? [
+      '      <tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8;">',
+      '        <td style="padding:7px 8px;color:#0f172a;" colspan="2">TOTAL</td>',
+      '        <td style="padding:7px 6px;text-align:center;color:#1e3a8a;">' + grandTotalLeaks + '</td>',
+      '        <td style="padding:7px 6px;text-align:center;color:#991b1b;">' + grandCritical + '</td>',
+      '        <td style="padding:7px 6px;text-align:center;color:#9a3412;">' + grandMajor + '</td>',
+      '        <td style="padding:7px 6px;text-align:center;color:#166534;">' + grandMinor + '</td>',
+      '        <td style="padding:7px 6px;text-align:center;color:#854d0e;">' + grandRework + '</td>',
+      '        <td style="padding:7px 6px;text-align:center;color:#9d174d;">' + grandScrap + '</td>',
+      '        <td style="padding:7px 8px;color:#334155;">' + (grandTotalLeaks === 0 ? 'All Leak-Free' : grandTotalLeaks + ' Total') + '</td>',
+      '      </tr>'
+    ].join('') : '',
+    '    </tbody>',
+    '  </table>',
+    '</div>'
+  ].join('\n');
+
+  // 6-Month Leakage History Table
+  let sixMonthTableHtml = '';
+  if (Array.isArray(sixMonthBuckets) && sixMonthBuckets.length === 6) {
+    const colTotals = [0, 0, 0, 0, 0, 0];
+    let grand6MTotal = 0;
+
+    const trendRows = groups.map(function(grp) {
+      const counts = (grp.sixMonthCounts && grp.sixMonthCounts.length === 6) ? grp.sixMonthCounts : [0, 0, 0, 0, 0, 0];
+      const rowTotal = grp.sixMonthTotal !== undefined
+        ? grp.sixMonthTotal
+        : counts.reduce(function(a, b) { return a + b; }, 0);
+      grand6MTotal += rowTotal;
+      counts.forEach(function(c, idx) { colTotals[idx] += c; });
+
+      const cells = counts.map(function(c, idx) {
+        const bg = idx === 5 ? 'background:#eff6ff;font-weight:800;color:#1e3a8a;' : 'color:#334155;font-weight:600;';
+        return '<td style="padding:7px 6px;text-align:center;' + bg + '">' + c + '</td>';
+      }).join('');
 
       return [
         '<tr style="border-bottom:1px solid #e2e8f0;">',
-        '  <td style="padding:10px 12px;font-weight:700;color:#0f172a;">' + pName + '</td>',
-        '  <td style="padding:10px 8px;color:#475569;">' + lName + '</td>',
-        '  <td style="padding:10px 8px;text-align:center;font-weight:800;font-size:13px;color:' + (isClean ? '#166534' : '#1e3a8a') + ';">' + m.totalLeaks + '</td>',
-        '  <td style="padding:10px 8px;text-align:center;font-weight:700;color:#991b1b;">' + m.criticalCount + '</td>',
-        '  <td style="padding:10px 8px;text-align:center;font-weight:700;color:#9a3412;">' + m.majorCount + '</td>',
-        '  <td style="padding:10px 8px;text-align:center;font-weight:700;color:#166534;">' + m.minorCount + '</td>',
-        '  <td style="padding:10px 12px;">' + statusBadge + '</td>',
+        '  <td style="padding:7px 8px;font-weight:700;color:#0f172a;">' + escapeHtml_(grp.plant) + ' <span style="color:#64748b;font-weight:500;">(' + escapeHtml_(grp.location) + ')</span></td>',
+        cells,
+        '  <td style="padding:7px 8px;text-align:center;font-weight:800;color:#0f172a;background:#f8fafc;">' + rowTotal + '</td>',
         '</tr>'
       ].join('');
     }).join('\n');
 
-    multiPlantSummaryTable = [
-      '<!-- Multi-Plant Executive Overview Table -->',
-      '<div style="margin-bottom:26px;">',
-      '  <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:10px;border-bottom:2px solid #3b82f6;padding-bottom:6px;display:flex;justify-content:space-between;align-items:center;">',
-      '    <span>Executive Multi-Plant Performance Comparison</span>',
-      '    <span style="font-size:12px;font-weight:700;color:#3b82f6;">' + groups.length + ' Plants Monitored</span>',
-      '  </div>',
-      '  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;font-size:12px;width:100%;">',
-      '    <thead style="background:#1e293b;color:#ffffff;text-transform:uppercase;font-size:11px;">',
+    const monthHeaders = sixMonthBuckets.map(function(b) {
+      const tag = b.isCurrentReportMonth ? '*' : '';
+      return '<th style="padding:7px 6px;text-align:center;">' + escapeHtml_(b.label + tag) + '</th>';
+    }).join('');
+
+    sixMonthTableHtml = [
+      '<div style="margin-bottom:16px;">',
+      '  <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.4px;">Last 6 Months Leakage Trend <span style="font-size:10px;font-weight:600;color:#64748b;text-transform:none;">(* = Current Report Month)</span></div>',
+      '  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;font-size:11px;">',
+      '    <thead style="background:#0f172a;color:#ffffff;font-size:10px;">',
       '      <tr>',
-      '        <th style="padding:10px 12px;text-align:left;">Plant Name</th>',
-      '        <th style="padding:10px 8px;text-align:left;">Location</th>',
-      '        <th style="padding:10px 8px;text-align:center;">Total Leaks</th>',
-      '        <th style="padding:10px 8px;text-align:center;">Critical</th>',
-      '        <th style="padding:10px 8px;text-align:center;">Major</th>',
-      '        <th style="padding:10px 8px;text-align:center;">Minor</th>',
-      '        <th style="padding:10px 12px;text-align:left;">Monthly Status</th>',
+      '        <th style="padding:7px 8px;text-align:left;">Plant (Location)</th>',
+      monthHeaders,
+      '        <th style="padding:7px 8px;text-align:center;">6M Total</th>',
       '      </tr>',
       '    </thead>',
       '    <tbody>',
-      summaryRows,
-      '      <tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8;">',
-      '        <td style="padding:10px 12px;color:#0f172a;" colspan="2">TOTAL (ALL PLANTS CONSOLIDATED)</td>',
-      '        <td style="padding:10px 8px;text-align:center;font-size:13px;color:#1e3a8a;">' + grandTotalLeaks + '</td>',
-      '        <td style="padding:10px 8px;text-align:center;color:#991b1b;">' + grandCritical + '</td>',
-      '        <td style="padding:10px 8px;text-align:center;color:#9a3412;">' + grandMajor + '</td>',
-      '        <td style="padding:10px 8px;text-align:center;color:#166534;">' + grandMinor + '</td>',
-      '        <td style="padding:10px 12px;color:#334155;font-size:11px;">' + (grandTotalLeaks === 0 ? 'All Plants 100% Leak-Free' : grandTotalLeaks + ' Total Leaks') + '</td>',
-      '      </tr>',
+      trendRows,
+      isMultiPlant ? [
+        '      <tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8;">',
+        '        <td style="padding:7px 8px;color:#0f172a;">TOTAL</td>',
+        colTotals.map(function(c) { return '<td style="padding:7px 6px;text-align:center;color:#1e3a8a;">' + c + '</td>'; }).join(''),
+        '        <td style="padding:7px 8px;text-align:center;color:#0f172a;">' + grand6MTotal + '</td>',
+        '      </tr>'
+      ].join('') : '',
       '    </tbody>',
       '  </table>',
       '</div>'
     ].join('\n');
   }
 
-  // Render individual sections for each plant
+  // Concise individual sections for each plant
   const plantSectionsHtml = groups.map(function(grp) {
     const pName = escapeHtml_(grp.plant);
     const lName = escapeHtml_(grp.location);
     const innerHtml = buildSinglePlantSectionHtml_(grp, monthLabel, isMultiPlant);
 
     if (isMultiPlant) {
+      if (!grp.records || grp.records.length === 0) {
+        return innerHtml;
+      }
       return [
-        '<div style="margin-bottom:28px;border:1px solid #e2e8f0;border-radius:12px;padding:20px;background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.03);">',
-        '  <div style="border-bottom:2px solid #3b82f6;padding-bottom:10px;margin-bottom:16px;">',
-        '    <div style="font-size:11px;font-weight:900;color:#2563eb;text-transform:uppercase;letter-spacing:1px;">PLANT QUALITY PROFILE</div>',
-        '    <h2 style="margin:2px 0 0 0;font-size:18px;font-weight:800;color:#0f172a;">' + pName + ' <span style="font-size:13px;font-weight:600;color:#64748b;">(' + lName + ')</span></h2>',
+        '<div style="margin-bottom:14px;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;background:#ffffff;">',
+        '  <div style="border-bottom:2px solid #3b82f6;padding-bottom:6px;margin-bottom:10px;">',
+        '    <span style="font-size:14px;font-weight:800;color:#0f172a;">' + pName + '</span> <span style="font-size:12px;font-weight:600;color:#64748b;">(' + lName + ')</span>',
         '  </div>',
         innerHtml,
         '</div>'
@@ -1925,79 +1978,51 @@ function buildMonthlyReportHtml_(plantOrGroups, locationName, monthLabel, record
     return innerHtml;
   }).join('\n');
 
-  // Executive Header Callout Message
-  let executiveCallout = '';
-  if (isMultiPlant) {
-    executiveCallout = [
-      '<div style="background:#f8fafc;border-left:4px solid #3b82f6;padding:14px 18px;border-radius:0 8px 8px 0;margin-bottom:22px;">',
-      '  <p style="margin:0;font-size:13px;color:#334155;line-height:1.6;">',
-      '    Consolidated performance overview for <b>' + escapeHtml_(plantDisplay) + '</b> (' + escapeHtml_(locDisplay) + ') during <b>' + escapeHtml_(monthLabel) + '</b>. Total of <b>' + grandTotalLeaks + '</b> leakage defect(s) logged across all ' + groups.length + ' monitored plants.',
-      '  </p>',
-      '</div>'
-    ].join('');
-  } else {
-    executiveCallout = [
-      '<div style="background:#f8fafc;border-left:4px solid #3b82f6;padding:14px 18px;border-radius:0 8px 8px 0;margin-bottom:22px;">',
-      '  <p style="margin:0;font-size:13px;color:#334155;line-height:1.6;">',
-      '    Performance overview for <b>' + escapeHtml_(groups[0].plant) + ' (' + escapeHtml_(groups[0].location) + ')</b> during <b>' + escapeHtml_(monthLabel) + '</b>. Total of <b>' + grandTotalLeaks + '</b> leakage defect(s) logged across all production lines and shifts.',
-      '  </p>',
-      '</div>'
-    ].join('');
-  }
+  const executiveCallout = [
+    '<div style="background:#f8fafc;border-left:4px solid #3b82f6;padding:10px 14px;border-radius:0 6px 6px 0;margin-bottom:14px;">',
+    '  <p style="margin:0;font-size:12px;color:#334155;line-height:1.5;">',
+    isMultiPlant
+      ? 'Consolidated report for <b>' + escapeHtml_(plantDisplay) + '</b> (' + escapeHtml_(locDisplay) + ') — <b>' + escapeHtml_(monthLabel) + '</b>: <b>' + grandTotalLeaks + '</b> total leak(s) (Critical: ' + grandCritical + ', Major: ' + grandMajor + ', Minor: ' + grandMinor + ').'
+      : 'Monthly report for <b>' + escapeHtml_(groups[0].plant) + ' (' + escapeHtml_(groups[0].location) + ')</b> — <b>' + escapeHtml_(monthLabel) + '</b>: <b>' + grandTotalLeaks + '</b> total leak(s) (Critical: ' + grandCritical + ', Major: ' + grandMajor + ', Minor: ' + grandMinor + ').',
+    '  </p>',
+    '</div>'
+  ].join('');
 
   return [
     '<!DOCTYPE html>',
     '<html>',
     '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>',
     '<body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;">',
-    '  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:24px 0;">',
+    '  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:16px 0;">',
     '    <tr>',
     '      <td align="center">',
-    '        <table role="presentation" width="100%" style="max-width:720px;background-color:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,0.06);border:1px solid #e2e8f0;" cellspacing="0" cellpadding="0">',
-    '          ',
-    '          <!-- Header Banner -->',
+    '        <table role="presentation" width="100%" style="max-width:720px;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;" cellspacing="0" cellpadding="0">',
     '          <tr>',
-    '            <td bgcolor="#1e293b" style="background-color:#1e293b !important;background:#1e293b;padding:28px 24px;text-align:left;color:#ffffff;border-bottom:3px solid #3b82f6;">',
-    '              <div style="font-size:12px;font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#93c5fd;margin-bottom:6px;">PG GROUP</div>',
-    '              <h1 style="margin:0 0 14px 0;font-size:22px;font-weight:800;color:#ffffff;line-height:1.3;">' + (isMultiPlant ? 'Monthly AC Leakage Quality Report - Consolidated' : 'Monthly AC Leakage Quality Report') + '</h1>',
-    '              <div style="display:block;margin-top:10px;">',
-    '                ' + locBadge,
-    '                ' + plantBadge,
-    '                ' + periodBadge,
-    '              </div>',
+    '            <td bgcolor="#1e293b" style="background-color:#1e293b !important;background:#1e293b;padding:20px 22px;text-align:left;color:#ffffff;border-bottom:3px solid #3b82f6;">',
+    '              <div style="font-size:11px;font-weight:900;letter-spacing:1.8px;text-transform:uppercase;color:#93c5fd;margin-bottom:4px;">PG GROUP</div>',
+    '              <h1 style="margin:0 0 10px 0;font-size:19px;font-weight:800;color:#ffffff;line-height:1.25;">' + (isMultiPlant ? 'Monthly AC Leakage Report (Consolidated)' : 'Monthly AC Leakage Report') + '</h1>',
+    '              <div>' + locBadge + plantBadge + periodBadge + '</div>',
     '            </td>',
     '          </tr>',
-    '          ',
-    '          <!-- Main Content Container -->',
     '          <tr>',
-    '            <td style="padding:24px;">',
-    '              ',
+    '            <td style="padding:18px 20px;">',
     executiveCallout,
     multiPlantSummaryTable,
+    sixMonthTableHtml,
     plantSectionsHtml,
-    '              ',
-    '              <!-- PROMINENT ATTACHMENT CALLOUT BANNER -->',
-    '              <div style="margin-top:20px;padding:12px 18px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;color:#166534;font-size:12px;line-height:1.5;">',
-    '                <div style="font-weight:800;font-size:12px;margin-bottom:3px;color:#15803d;letter-spacing:0.3px;">EXCEL DETAILED REPORT ATTACHED (.xls)</div>',
-    '                <div>The complete defect dataset and executive summary workbook has been generated and attached to this email for your offline analysis and record keeping.</div>',
+    '              <div style="margin-top:14px;padding:10px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;color:#166534;font-size:11px;line-height:1.45;">',
+    '                <b>EXCEL REPORT ATTACHED (.xls):</b> Complete record-level defect sheet and summary workbook attached.',
     '              </div>',
-    '              ',
-    '              <!-- PROMINENT AUTO-GENERATED DISCLAIMER -->',
-    '              <div style="margin-top:14px;padding:14px 18px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#991b1b;font-size:12px;line-height:1.5;">',
-    '                <div style="font-weight:800;font-size:12px;margin-bottom:4px;letter-spacing:0.5px;">[ AUTOMATED REPORT NOTICE ]</div>',
-    '                <div>This is an <b>auto-generated report</b> produced by the <b>PG Group AC Leakage Monitoring System</b>. Please do not reply directly to this email. For any queries, discrepancies, or routing changes, please contact the Quality Team or IT Admin.</div>',
+    '              <div style="margin-top:10px;padding:10px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;color:#991b1b;font-size:11px;line-height:1.45;">',
+    '                <b>AUTOMATED NOTICE:</b> Auto-generated by PG Group AC Leakage Monitoring System. Please do not reply directly.',
     '              </div>',
-    '              ',
     '            </td>',
     '          </tr>',
-    '          ',
-    '          <!-- Footer -->',
     '          <tr>',
-    '            <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 24px;text-align:center;font-size:11px;color:#64748b;">',
+    '            <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:12px 20px;text-align:center;font-size:11px;color:#64748b;">',
     '              Generated on ' + generatedDate + ' | AC Leakage Monitoring Portal | PG Group',
     '            </td>',
     '          </tr>',
-    '          ',
     '        </table>',
     '      </td>',
     '    </tr>',
@@ -2131,7 +2156,7 @@ function createMonthlyReportExcelAttachment_(plantOrGroups, locationName, monthL
       const dt = parseRecordDate_(r.timestamp);
       if (dt) {
         try {
-          formattedDate = Utilities.formatDate(dt, Session.getScriptTimeZone() || 'GMT+5:30', 'yyyy-MM-dd HH:mm:ss');
+          formattedDate = Utilities.formatDate(dt, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss');
         } catch (_) {
           formattedDate = String(r.timestamp);
         }
@@ -2159,7 +2184,7 @@ function createMonthlyReportExcelAttachment_(plantOrGroups, locationName, monthL
     });
   });
 
-  const generatedTime = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'GMT+5:30', 'yyyy-MM-dd HH:mm:ss');
+  const generatedTime = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss') + ' IST';
 
   // Executive summary worksheet rows
   const executiveTableRowsXml = [];
@@ -2498,7 +2523,7 @@ function createMonthlyReportCsvBlob_(plantOrGroups, locationName, monthLabel, re
       const dt = parseRecordDate_(r.timestamp);
       if (dt) {
         try {
-          formattedDate = Utilities.formatDate(dt, Session.getScriptTimeZone() || 'GMT+5:30', 'yyyy-MM-dd HH:mm:ss');
+          formattedDate = Utilities.formatDate(dt, 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss');
         } catch (_) {
           formattedDate = String(r.timestamp);
         }
@@ -2620,14 +2645,20 @@ function prepareMonthlyReportDataset_(options) {
   const targetMonth = resolved.month;
   const targetYear = resolved.year;
   const bounds = getIstMonthBounds_(targetYear, targetMonth);
+  const sixMonthBuckets = buildSixMonthBucketsIst_(targetYear, targetMonth);
+  const sixMonthStart = sixMonthBuckets[0].startDate;
+  const sixMonthEnd = sixMonthBuckets[sixMonthBuckets.length - 1].endDate;
   const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const monthLabel = monthNames[targetMonth - 1] + ' ' + targetYear;
 
   const rawReports = getAllDefectReportsForReport_();
-  const monthRecords = rawReports.filter(function(r) {
+  const monthRecords = [];
+  const sixMonthRecords = [];
+  rawReports.forEach(function(r) {
     const dt = parseRecordDate_(r.timestamp);
-    if (!dt) return false;
-    return dt >= bounds.startDate && dt <= bounds.endDate;
+    if (!dt) return;
+    if (dt >= bounds.startDate && dt <= bounds.endDate) monthRecords.push(r);
+    if (dt >= sixMonthStart && dt <= sixMonthEnd) sixMonthRecords.push(r);
   });
 
   const config = getConfig_({ skipReportScan: true }).config || {};
@@ -2636,6 +2667,8 @@ function prepareMonthlyReportDataset_(options) {
     targetYear: targetYear,
     monthLabel: monthLabel,
     monthRecords: monthRecords,
+    sixMonthBuckets: sixMonthBuckets,
+    sixMonthRecords: sixMonthRecords,
     config: config
   };
 }
@@ -2664,6 +2697,8 @@ function sendMonthlyPlantLeakageReports(options) {
   const dataset = prepareMonthlyReportDataset_(options);
   const monthLabel = dataset.monthLabel;
   const monthRecords = dataset.monthRecords;
+  const sixMonthBuckets = dataset.sixMonthBuckets;
+  const sixMonthRecords = dataset.sixMonthRecords;
   const config = dataset.config;
 
   const targetLocationFilter = options.location ? String(options.location).trim() : '';
@@ -2706,7 +2741,14 @@ function sendMonthlyPlantLeakageReports(options) {
         return rLoc === canonActualLoc && rPlant.toLowerCase() === canonPlant.toLowerCase();
       });
 
-      const grp = { plant: canonPlant, location: actualLoc, records: plantRecs };
+      const trend = computeSixMonthCountsForGroup_(sixMonthRecords, canonActualLoc, canonPlant, sixMonthBuckets);
+      const grp = {
+        plant: canonPlant,
+        location: actualLoc,
+        records: plantRecs,
+        sixMonthCounts: trend.counts,
+        sixMonthTotal: trend.total
+      };
       const pRoute = findRouteEntry_(plantRoutes, canonPlant, true);
       const lRoute = findRouteEntry_(locationRoutes, actualLoc, false);
 
@@ -2728,8 +2770,8 @@ function sendMonthlyPlantLeakageReports(options) {
         return;
       }
 
-      // Batch key includes location to prevent mixing different locations in one email.
-      const batchKey = canonActualLoc + '___' + toList.slice().sort().join(',') + '___' + ccList.slice().sort().join(',');
+      // Preserve exact To/CC sequence without sorting so order is never changed.
+      const batchKey = canonActualLoc + '___' + toList.join(',') + '___' + ccList.join(',');
       if (!recipientBatches[batchKey]) {
         recipientBatches[batchKey] = {
           location: actualLoc,
@@ -2771,7 +2813,7 @@ function sendMonthlyPlantLeakageReports(options) {
       plantAuditLabel = grps[0].plant + ' (' + grps[0].location + ')';
     }
 
-    const htmlBody = buildMonthlyReportHtml_(grps, '', monthLabel);
+    const htmlBody = buildMonthlyReportHtml_(grps, '', monthLabel, null, null, sixMonthBuckets);
 
     // Generate Excel attachment (.xls / .csv)
     let excelAttachment = null;
@@ -2847,6 +2889,8 @@ function previewMonthlyReport_(payload) {
   const dataset = prepareMonthlyReportDataset_(payload);
   const monthLabel = dataset.monthLabel;
   const monthRecords = dataset.monthRecords;
+  const sixMonthBuckets = dataset.sixMonthBuckets;
+  const sixMonthRecords = dataset.sixMonthRecords;
   const config = dataset.config;
 
   const locationName = String(payload.location || '').trim();
@@ -2860,23 +2904,33 @@ function previewMonthlyReport_(payload) {
   Object.keys(plantMap).forEach(function(p) {
     if (targetPlant && canonicalPlantName_(p).toLowerCase() !== targetPlant.toLowerCase()) return;
     const pLoc = plantMap[p] || targetLoc || 'Pune';
+    const canonP = canonicalPlantName_(p);
+    const canonLoc = canonicalLocationName_(pLoc);
     const plantRecs = monthRecords.filter(function(r) {
       const locMatch = !targetLoc || canonicalLocationName_(r.location || '') === canonicalLocationName_(targetLoc);
-      const plantMatch = canonicalPlantName_(r.plant || '').toLowerCase() === canonicalPlantName_(p).toLowerCase();
+      const plantMatch = canonicalPlantName_(r.plant || '').toLowerCase() === canonP.toLowerCase();
       return locMatch && plantMatch;
     });
+    const trend = computeSixMonthCountsForGroup_(sixMonthRecords, canonLoc, canonP, sixMonthBuckets);
     matchingGroups.push({
-      plant: canonicalPlantName_(p),
+      plant: canonP,
       location: pLoc,
-      records: plantRecs
+      records: plantRecs,
+      sixMonthCounts: trend.counts,
+      sixMonthTotal: trend.total
     });
   });
 
   if (matchingGroups.length === 0) {
+    const fallbackPlant = targetPlant || 'PGTL';
+    const fallbackLoc = targetLoc || 'Pune';
+    const trend = computeSixMonthCountsForGroup_(sixMonthRecords, canonicalLocationName_(fallbackLoc), fallbackPlant, sixMonthBuckets);
     matchingGroups.push({
-      plant: targetPlant || 'PGTL',
-      location: targetLoc || 'Pune',
-      records: []
+      plant: fallbackPlant,
+      location: fallbackLoc,
+      records: [],
+      sixMonthCounts: trend.counts,
+      sixMonthTotal: trend.total
     });
   }
 
@@ -2887,7 +2941,7 @@ function previewMonthlyReport_(payload) {
     });
   });
 
-  const html = buildMonthlyReportHtml_(matchingGroups, '', monthLabel);
+  const html = buildMonthlyReportHtml_(matchingGroups, '', monthLabel, null, null, sixMonthBuckets);
 
   return {
     ok: true,
@@ -3005,4 +3059,95 @@ function setupMonthlyReportTrigger() {
 // Manual runner for Monthly Reports
 function sendMonthlyReportsManually() {
   return sendMonthlyPlantLeakageReports({ force: true });
+}
+
+// Lists all normalized operator names grouped by Plant across Firebase + Google Sheet
+function listAllPlantOperators() {
+  const reports = getAllDefectReportsForReport_();
+  const byPlant = {};
+  reports.forEach(function(r) {
+    const plant = canonicalPlantName_(r.plant || 'Unknown') || 'Unknown';
+    const loc = String(r.location || '').trim() || 'Unknown';
+    const key = plant + ' (' + loc + ')';
+    const op = normalizeOperatorName_(r.operatorName || '', r.plant, r.location) || 'Unknown';
+    const qty = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
+    if (!byPlant[key]) byPlant[key] = {};
+    byPlant[key][op] = (byPlant[key][op] || 0) + qty;
+  });
+  Logger.log(JSON.stringify(byPlant, null, 2));
+  return { ok: true, operatorsByPlant: byPlant };
+}
+
+// One-time migration: permanently replaces "Not Share Operator Name" -> "Swapnil Bade"
+// and "N/A" / "NA" -> "Sams Nizami" in Google Sheet tabs and Firebase RTDB.
+function migrateLegacyOperatorNames() {
+  const ss = getSheet_();
+  let sheetUpdated = 0;
+  ss.getSheets().forEach(function(sh) {
+    const name = sh.getName();
+    if (name !== TAB.reports && name.indexOf('reports_') !== 0) return;
+    const values = sh.getDataRange().getValues();
+    if (values.length < 2) return;
+    for (let i = 1; i < values.length; i++) {
+      const rowPlant = String(values[i][1] || '').trim();
+      const rowLoc = String(values[i][2] || '').trim();
+      const oldOp = String(values[i][10] || '').trim();
+      const newOp = normalizeOperatorName_(oldOp, rowPlant, rowLoc);
+      if (newOp && newOp !== oldOp) {
+        sh.getRange(i + 1, 11).setValue(newOp);
+        try {
+          const rawStr = String(values[i][13] || '').trim();
+          if (rawStr) {
+            const rawObj = JSON.parse(rawStr);
+            if (rawObj && typeof rawObj === 'object') {
+              rawObj.operatorName = newOp;
+              sh.getRange(i + 1, 14).setValue(JSON.stringify(rawObj));
+            }
+          }
+        } catch (_) {}
+        sheetUpdated++;
+      }
+    }
+  });
+
+  let firebaseUpdated = 0;
+  let firebaseError = '';
+  const baseUrl = getFirebaseRtdbBaseUrl_();
+  if (baseUrl) {
+    try {
+      const patchNode = function(nodePath, recMap, fallbackPlant) {
+        if (!recMap || typeof recMap !== 'object') return;
+        Object.keys(recMap).forEach(function(k) {
+          const entry = recMap[k];
+          if (!entry || typeof entry !== 'object') return;
+          const pName = entry.plant || fallbackPlant || 'PGTL';
+          const oldOp = String(entry.operatorName || '').trim();
+          const newOp = normalizeOperatorName_(oldOp, pName, 'Pune');
+          if (newOp && newOp !== oldOp) {
+            const res = UrlFetchApp.fetch(baseUrl + '/' + nodePath + '/' + encodeURIComponent(k) + '.json', {
+              method: 'patch',
+              contentType: 'application/json',
+              payload: JSON.stringify({ operatorName: newOp }),
+              muteHttpExceptions: true
+            });
+            if (res.getResponseCode() >= 200 && res.getResponseCode() < 300) {
+              firebaseUpdated++;
+            }
+          }
+        });
+      };
+      const legacy = fetchFirebaseJsonNode_(baseUrl, 'leakageReports');
+      patchNode('leakageReports', legacy, 'PGTL');
+      const segregated = fetchFirebaseJsonNode_(baseUrl, 'leakageReportsByPlant');
+      if (segregated && typeof segregated === 'object') {
+        Object.keys(segregated).forEach(function(plantKey) {
+          patchNode('leakageReportsByPlant/' + encodeURIComponent(plantKey), segregated[plantKey], plantKey);
+        });
+      }
+    } catch (e) {
+      firebaseError = e && e.message ? e.message : String(e);
+    }
+  }
+
+  return { ok: true, sheetUpdated: sheetUpdated, firebaseUpdated: firebaseUpdated, firebaseError: firebaseError };
 }

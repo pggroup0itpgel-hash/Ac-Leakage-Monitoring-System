@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>AC Leakage Monitoring Dashboard</title>
-  <link rel="icon" type="image/jpeg" href="pg-logo.jpg"/>
-  <link rel="shortcut icon" type="image/jpeg" href="pg-logo.jpg"/>
+  <link rel="icon" type="image/jpeg" href="pg-logo.jpg" />
+  <link rel="shortcut icon" type="image/jpeg" href="pg-logo.jpg" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -19,193 +20,611 @@
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
 
   <style>
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f0f2f5;min-height:100vh;overflow:hidden}
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      overflow: hidden
+    }
 
     /* Header */
-    .header{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:10px 0;box-shadow:0 2px 8px rgba(0,0,0,0.08)}
-    .header-content{max-width:1920px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
-    .brand-left{display:flex;align-items:center;gap:10px}
-    .brand-left img{height:38px;border-radius:6px;object-fit:cover}
-    .brand-left h1{font-size:19px;line-height:1;color:#fff}
-    .nav-buttons{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-    .btn{background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.25);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
-    .btn-excel{background:#217346;border:none;cursor:pointer}
-.btn-excel:hover{opacity:0.95}
-
-    .dropdown{position:relative;display:inline-block}
-    .dropdown-content{display:none;position:absolute;right:0;background:#fff;min-width:180px;box-shadow:0 4px 12px rgba(0,0,0,0.15);border-radius:6px;z-index:1000;overflow:hidden}
-    .dropdown-content a{color:#333;padding:10px 16px;text-decoration:none;display:block;font-size:13px;font-weight:600;transition:background 0.2s}
-    .dropdown-content a:hover{background:#f0f2f5}
-    .dropdown:hover .dropdown-content{display:block}
-    .dropdown:hover .btn-excel{opacity:0.95}
-    .access-indicator{
-      background:rgba(255,255,255,0.2);
-      color:#fff;
-      border:1px solid rgba(255,255,255,0.35);
-      padding:6px 10px;
-      border-radius:999px;
-      font-size:12px;
-      font-weight:700;
-      max-width:260px;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-    }
-    #navLocationSelect option{
-      background:#fff;
-      color:#1e293b;
-    }
-    .nav-period-filter{
-      display:inline-flex;
-      align-items:center;
-      gap:5px;
-      background:rgba(255,255,255,0.18);
-      border:1px solid rgba(255,255,255,0.32);
-      padding:3px 7px;
-      border-radius:6px;
-      color:#fff;
-      font-size:11px;
-      font-weight:700;
-      height:28px;
-      box-sizing:border-box;
-      transition:all 0.2s ease;
-    }
-    .nav-period-filter:hover{
-      background:rgba(255,255,255,0.26);
-      border-color:rgba(255,255,255,0.45);
-    }
-    .nav-period-icon{
-      font-size:12px;
-      line-height:1;
-    }
-    .nav-period-title{
-      color:#f1f5f9;
-      font-size:11px;
-      font-weight:700;
-      white-space:nowrap;
-    }
-    .nav-period-select{
-      background:#ffffff;
-      color:#1e293b;
-      border:1px solid rgba(255,255,255,0.5);
-      border-radius:4px;
-      padding:2px 6px;
-      font-size:11px;
-      font-weight:700;
-      cursor:pointer;
-      outline:none;
-      height:22px;
-      line-height:1.2;
-      box-sizing:border-box;
-      transition:all 0.2s ease;
-      max-width:140px;
-    }
-    .nav-period-select:hover{
-      border-color:#6366f1;
-    }
-    .nav-period-select:focus{
-      border-color:#4f46e5;
-      box-shadow:0 0 0 2px rgba(79,70,229,0.3);
-    }
-    .nav-period-select option{
-      background:#ffffff;
-      color:#1e293b;
-      font-weight:600;
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
+      padding: 10px 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08)
     }
 
-    .live-indicator{display:flex;align-items:center;gap:5px;margin-right:10px}
-    .live-dot{width:10px;height:10px;border-radius:50%;background:#4CAF50;animation:liveBlink 1s infinite}
-    .live-text{color:#fff;font-weight:600;font-size:14px;animation:liveBlink 1s infinite}
+    .header-content {
+      max-width: 1920px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px
+    }
 
-    @keyframes liveBlink{
-      0%,50%{opacity:1}
-      51%,100%{opacity:0.3}
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px
+    }
+
+    .brand-left img {
+      height: 38px;
+      border-radius: 6px;
+      object-fit: cover
+    }
+
+    .brand-left h1 {
+      font-size: 19px;
+      line-height: 1;
+      color: #fff
+    }
+
+    .nav-buttons {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap
+    }
+
+    .btn {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-excel {
+      background: #217346;
+      border: none;
+      cursor: pointer
+    }
+
+    .btn-excel:hover {
+      opacity: 0.95
+    }
+
+    .dropdown {
+      position: relative;
+      display: inline-block
+    }
+
+    .dropdown-content {
+      display: none;
+      position: absolute;
+      right: 0;
+      background: #fff;
+      min-width: 180px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      border-radius: 6px;
+      z-index: 1000;
+      overflow: hidden
+    }
+
+    .dropdown-content a {
+      color: #333;
+      padding: 10px 16px;
+      text-decoration: none;
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.2s
+    }
+
+    .dropdown-content a:hover {
+      background: #f0f2f5
+    }
+
+    .dropdown:hover .dropdown-content {
+      display: block
+    }
+
+    .dropdown:hover .btn-excel {
+      opacity: 0.95
+    }
+
+    .access-indicator {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      max-width: 260px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #navLocationSelect option {
+      background: #fff;
+      color: #1e293b;
+    }
+
+    .nav-period-filter {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      padding: 3px 7px;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      height: 28px;
+      box-sizing: border-box;
+      transition: all 0.2s ease;
+    }
+
+    .nav-period-filter:hover {
+      background: rgba(255, 255, 255, 0.26);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .nav-period-icon {
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .nav-period-title {
+      color: #f1f5f9;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .nav-period-select {
+      background: #ffffff;
+      color: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+      height: 22px;
+      line-height: 1.2;
+      box-sizing: border-box;
+      transition: all 0.2s ease;
+      max-width: 140px;
+    }
+
+    .nav-period-select:hover {
+      border-color: #6366f1;
+    }
+
+    .nav-period-select:focus {
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.3);
+    }
+
+    .nav-period-select option {
+      background: #ffffff;
+      color: #1e293b;
+      font-weight: 600;
+    }
+
+    .live-indicator {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-right: 10px
+    }
+
+    .live-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4CAF50;
+      animation: liveBlink 1s infinite
+    }
+
+    .live-text {
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      animation: liveBlink 1s infinite
+    }
+
+    @keyframes liveBlink {
+
+      0%,
+      50% {
+        opacity: 1
+      }
+
+      51%,
+      100% {
+        opacity: 0.3
+      }
     }
 
     .loading {
       display: inline-block;
       width: 16px;
       height: 16px;
-      border: 2px solid rgba(255,255,255,0.3);
+      border: 2px solid rgba(255, 255, 255, 0.3);
       border-top: 2px solid white;
       border-radius: 50%;
       animation: spin 1s linear infinite;
     }
+
     @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
+      0% {
+        transform: rotate(0deg);
+      }
+
+      100% {
+        transform: rotate(360deg);
+      }
     }
 
-    .container{max-width:1920px;margin:0 auto;padding:0 20px;height:calc(100vh - 58px);overflow-y:auto;position:relative}
+    .container {
+      max-width: 1920px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: calc(100vh - 58px);
+      overflow-y: auto;
+      position: relative
+    }
 
     /* Stats Grid - 7 cards + QR - STICKY/FROZEN */
-    .stats-grid{display:grid;grid-template-columns:repeat(7,1fr) 90px;gap:10px;margin-bottom:10px;position:sticky;top:0;z-index:100;background:#f0f2f5;padding:8px 0}
-    .stat-card{background:#fff;padding:10px 8px;border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,0.06);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-    .stat-card .label{font-weight:900;color:#000;margin-bottom:4px;font-size:11px;text-transform:uppercase;letter-spacing:0.5px}
-    .stat-value{font-weight:900;font-size:28px;color:#000}
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr) 90px;
+      gap: 10px;
+      margin-bottom: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #f0f2f5;
+      padding: 8px 0
+    }
 
-.plant-breakdown{font-size:13px;font-weight:900;line-height:1.1;margin-top:2px}
-    .plant-breakdown div{padding:1px 0}
+    .stat-card {
+      background: #fff;
+      padding: 10px 8px;
+      border-radius: 10px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center
+    }
 
-.stat-card.blue{background:linear-gradient(135deg,#B2DAFB 0%,#A1D2FA 100%);color:#000}
-    .stat-card.red{background:linear-gradient(135deg,#F7A9A8 0%,#F29C9A 100%);color:#000}
-    .stat-card.orange{background:linear-gradient(135deg,#FFDBA6 0%,#FFD393 100%);color:#000}
-    .stat-card.green{background:linear-gradient(135deg,#C0E3C2 0%,#B3DDB5 100%);color:#000}
-    .stat-card.purple{background:linear-gradient(135deg,#DDB4E4 0%,#D5A3DE 100%);color:#000}
-    .stat-card.teal{background:linear-gradient(135deg,#A6E8F0 0%,#93E3ED 100%);color:#000}
-    .stat-card.indigo{background:linear-gradient(135deg,#BCB3E5 0%,#ADA5E0 100%);color:#000}
+    .stat-card .label {
+      font-weight: 900;
+      color: #000;
+      margin-bottom: 4px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px
+    }
+
+    .stat-value {
+      font-weight: 900;
+      font-size: 28px;
+      color: #000
+    }
+
+    .plant-breakdown {
+      font-size: 13px;
+      font-weight: 900;
+      line-height: 1.1;
+      margin-top: 2px
+    }
+
+    .plant-breakdown div {
+      padding: 1px 0
+    }
+
+    .stat-card.blue {
+      background: linear-gradient(135deg, #B2DAFB 0%, #A1D2FA 100%);
+      color: #000
+    }
+
+    .stat-card.red {
+      background: linear-gradient(135deg, #F7A9A8 0%, #F29C9A 100%);
+      color: #000
+    }
+
+    .stat-card.orange {
+      background: linear-gradient(135deg, #FFDBA6 0%, #FFD393 100%);
+      color: #000
+    }
+
+    .stat-card.green {
+      background: linear-gradient(135deg, #C0E3C2 0%, #B3DDB5 100%);
+      color: #000
+    }
+
+    .stat-card.purple {
+      background: linear-gradient(135deg, #DDB4E4 0%, #D5A3DE 100%);
+      color: #000
+    }
+
+    .stat-card.teal {
+      background: linear-gradient(135deg, #A6E8F0 0%, #93E3ED 100%);
+      color: #000
+    }
+
+    .stat-card.indigo {
+      background: linear-gradient(135deg, #BCB3E5 0%, #ADA5E0 100%);
+      color: #000
+    }
 
     /* QR card */
-    .qr-image{max-width:80px;display:block;margin-top:4px}
+    .qr-image {
+      max-width: 80px;
+      display: block;
+      margin-top: 4px
+    }
 
     /* Chart grids */
-    .chart-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
-    .chart-grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px}
-    
-    .chart-container{background:#fff;padding:12px;border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,0.06);display:flex;flex-direction:column;height:300px}
-    
-    .chart-wrapper{flex:1;position:relative;min-height:250px}
-    .chart-container h3{margin-bottom:8px;font-size:13px;color:#333;font-weight:700}
+    .chart-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 10px
+    }
+
+    .chart-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 10px
+    }
+
+    .chart-container {
+      background: #fff;
+      padding: 12px;
+      border-radius: 10px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      height: 300px
+    }
+
+    .chart-wrapper {
+      flex: 1;
+      position: relative;
+      min-height: 250px
+    }
+
+    .chart-container h3 {
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #333;
+      font-weight: 700
+    }
 
     /* Operator Leaderboard */
-    .leaderboard-container{background:#fff;padding:12px;border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,0.06);height:300px;overflow-x:auto}
-    .leaderboard-container h3{margin-bottom:8px;font-size:13px;color:#333;font-weight:700}
-    .leaderboard-content{overflow-y:auto;max-height:260px}
-    .leaderboard-table{width:100%;font-size:11px;white-space:nowrap}
-    .leaderboard-table th{background:#f8f9fa;padding:6px 8px;text-align:center;font-weight:700;color:#444;font-size:10px;position:sticky;top:0}
-    .leaderboard-table td{padding:6px 8px;border-bottom:1px solid #eee;text-align:center}
-    .leaderboard-table tr:hover{background:#f8f9fa}
-    .rank-badge{display:inline-block;width:24px;height:24px;border-radius:50%;text-align:center;line-height:24px;font-weight:700;font-size:12px;color:#fff}
-    .rank-1{background:#f44336}
-    .rank-2{background:#FF9800}
-    .rank-3{background:#FFC107}
-    .rank-other{background:#9E9E9E}
+    .leaderboard-container {
+      background: #fff;
+      padding: 12px;
+      border-radius: 10px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+      height: 300px;
+      overflow-x: auto
+    }
+
+    .leaderboard-container h3 {
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #333;
+      font-weight: 700
+    }
+
+    .leaderboard-content {
+      overflow-y: auto;
+      max-height: 260px
+    }
+
+    .leaderboard-table {
+      width: 100%;
+      font-size: 11px;
+      white-space: nowrap
+    }
+
+    .leaderboard-table th {
+      background: #f8f9fa;
+      padding: 6px 8px;
+      text-align: center;
+      font-weight: 700;
+      color: #444;
+      font-size: 10px;
+      position: sticky;
+      top: 0
+    }
+
+    .leaderboard-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #eee;
+      text-align: center
+    }
+
+    .leaderboard-table tr:hover {
+      background: #f8f9fa
+    }
+
+    .rank-badge {
+      display: inline-block;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      text-align: center;
+      line-height: 24px;
+      font-weight: 700;
+      font-size: 12px;
+      color: #fff
+    }
+
+    .rank-1 {
+      background: #f44336
+    }
+
+    .rank-2 {
+      background: #FF9800
+    }
+
+    .rank-3 {
+      background: #FFC107
+    }
+
+    .rank-other {
+      background: #9E9E9E
+    }
 
     /* Filters panel */
-    .filters-wrap{background:#fff;border-radius:12px;box-shadow:0 3px 10px rgba(0,0,0,0.06);padding:10px 12px;margin:12px 0;display:none}
-    .filters-grid{display:flex;flex-wrap:nowrap;gap:10px;align-items:end;overflow-x:auto;padding-bottom:2px}
-    .filter-field label{display:block;font-size:11px;color:#6b7280;margin-bottom:4px;font-weight:700}
-    .filter-field{min-width:160px}
-    .filter-field select,.filter-field input{width:100%;padding:9px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;background:#fff}
-    .filters-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center}
-    .filters-actions .btn{padding:9px 12px}
-    .filters-summary{font-size:12px;color:#374151;margin-top:8px}
-    .filters-summary b{color:#111827}
-    .filters-actions{min-width:200px}
+    .filters-wrap {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+      padding: 10px 12px;
+      margin: 12px 0;
+      display: none
+    }
+
+    .filters-grid {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 10px;
+      align-items: end;
+      overflow-x: auto;
+      padding-bottom: 2px
+    }
+
+    .filter-field label {
+      display: block;
+      font-size: 11px;
+      color: #6b7280;
+      margin-bottom: 4px;
+      font-weight: 700
+    }
+
+    .filter-field {
+      min-width: 160px
+    }
+
+    .filter-field select,
+    .filter-field input {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      font-size: 12px;
+      background: #fff
+    }
+
+    .filters-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      align-items: center
+    }
+
+    .filters-actions .btn {
+      padding: 9px 12px
+    }
+
+    .filters-summary {
+      font-size: 12px;
+      color: #374151;
+      margin-top: 8px
+    }
+
+    .filters-summary b {
+      color: #111827
+    }
+
+    .filters-actions {
+      min-width: 200px
+    }
 
     /* Reports table */
-    .reports-box{background:#fff;padding:12px;border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,0.06);margin-top:10px;height:300px}
-    .reports-box h3{margin-bottom:8px;font-size:13px;color:#333;font-weight:700}
-    .table-wrapper{overflow-y:auto;max-height:260px}
-    table{width:100%;border-collapse:collapse;font-size:11px}
-    th{background:#f8f9fa;padding:8px;text-align:left;font-weight:700;color:#444;position:sticky;top:0;z-index:1}
-    td{padding:8px;border-bottom:1px solid #eee}
+    .reports-box {
+      background: #fff;
+      padding: 12px;
+      border-radius: 10px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+      margin-top: 10px;
+      height: 300px
+    }
 
-    .severity-badge{padding:4px 10px;border-radius:12px;font-weight:700;font-size:10px}
-    .severity-critical{background:#ffebee;color:#c62828}
-    .severity-major{background:#fff3e0;color:#ef6c00}
-    .severity-minor{background:#fff9c4;color:#f57f17}
+    .reports-box h3 {
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #333;
+      font-weight: 700
+    }
+
+    .table-wrapper {
+      overflow-y: auto;
+      max-height: 260px
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px
+    }
+
+    th {
+      background: #f8f9fa;
+      padding: 8px;
+      text-align: left;
+      font-weight: 700;
+      color: #444;
+      position: sticky;
+      top: 0;
+      z-index: 1
+    }
+
+    td {
+      padding: 8px;
+      border-bottom: 1px solid #eee
+    }
+
+    .severity-badge {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 10px
+    }
+
+    .severity-critical {
+      background: #ffebee;
+      color: #c62828
+    }
+
+    .severity-major {
+      background: #fff3e0;
+      color: #ef6c00
+    }
+
+    .severity-minor {
+      background: #fff9c4;
+      color: #f57f17
+    }
 
     .connection-status {
       position: fixed;
@@ -217,21 +636,41 @@
       z-index: 1000;
       display: block;
     }
+
     .status-connected {
       background: #4CAF50;
       animation: connectedBlink 2s infinite;
     }
+
     .status-disconnected {
       background: #f44336;
       animation: disconnectedBlink 1s infinite;
     }
+
     @keyframes connectedBlink {
-      0%, 70% { opacity: 1; }
-      71%, 100% { opacity: 0.3; }
+
+      0%,
+      70% {
+        opacity: 1;
+      }
+
+      71%,
+      100% {
+        opacity: 0.3;
+      }
     }
+
     @keyframes disconnectedBlink {
-      0%, 50% { opacity: 1; }
-      51%, 100% { opacity: 0.2; }
+
+      0%,
+      50% {
+        opacity: 1;
+      }
+
+      51%,
+      100% {
+        opacity: 0.2;
+      }
     }
 
     /* Login Screen */
@@ -242,26 +681,30 @@
       min-height: 100vh;
       background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     }
+
     .login-container {
       background: #fff;
       padding: 40px;
       border-radius: 16px;
-      box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
       max-width: 400px;
       width: 100%;
     }
+
     .login-header h1 {
       color: #333;
       font-size: 24px;
       margin-bottom: 10px;
       text-align: center;
     }
+
     .login-header p {
       color: #666;
       font-size: 14px;
       text-align: center;
       margin-bottom: 30px;
     }
+
     .login-form input {
       width: 100%;
       padding: 12px;
@@ -271,10 +714,12 @@
       margin-bottom: 15px;
       transition: border-color 0.3s;
     }
+
     .login-form input:focus {
       outline: none;
       border-color: #667eea;
     }
+
     .login-btn {
       width: 100%;
       padding: 12px;
@@ -291,9 +736,11 @@
       justify-content: center;
       gap: 8px;
     }
+
     .login-btn:hover {
       opacity: 0.9;
     }
+
     .login-error {
       background: #ffebee;
       color: #c62828;
@@ -303,57 +750,213 @@
       font-size: 13px;
       text-align: center;
     }
-    .login-help{font-size:12px;color:#666;margin-top:8px;text-align:center}
-    .otp-row{display:flex;gap:8px}
-    .otp-row input{margin-bottom:0}
-    .muted{font-size:12px;color:#666}
-    .settings-modal{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center;z-index:4000}
-    .settings-card{background:#fff;border-radius:12px;max-width:900px;width:94%;padding:16px;max-height:85vh;overflow:auto}
-    .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .settings-card textarea,.settings-card input{width:100%;padding:10px;border:1px solid #ddd;border-radius:6px}
-    .tag{background:#fff;color:#333;border:1px solid #ddd;padding:4px 8px;border-radius:999px;font-size:11px}
-    .account-menu{position:relative}
-    .account-btn{background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.25);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px}
-    .account-dropdown{display:none;position:absolute;right:0;top:36px;background:#fff;color:#333;min-width:220px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,0.2);padding:10px;z-index:2000}
-    .account-menu.open .account-dropdown{display:block}
-    .settings-block{border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:10px}
-    .settings-block h4{margin-bottom:8px;font-size:13px}
-    .settings-block .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-    .settings-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-    .settings-tab-btn{background:#eef2ff;color:#334155;border:1px solid #c7d2fe;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer}
-    .settings-tab-btn.active{background:#5a67d8;color:#fff;border-color:#5a67d8}
-    .settings-panel{display:none}
-    .settings-panel.active{display:block}
-    .notice{position:fixed;top:70px;right:18px;z-index:5000;display:none;padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600;box-shadow:0 6px 16px rgba(0,0,0,0.18)}
-    .notice.success{background:#e8f5e9;color:#2e7d32;border:1px solid #c8e6c9}
-    .notice.error{background:#ffebee;color:#c62828;border:1px solid #ffcdd2}
-    .notice.info{background:#e3f2fd;color:#1565c0;border:1px solid #bbdefb}
+
+    .login-help {
+      font-size: 12px;
+      color: #666;
+      margin-top: 8px;
+      text-align: center
+    }
+
+    .otp-row {
+      display: flex;
+      gap: 8px
+    }
+
+    .otp-row input {
+      margin-bottom: 0
+    }
+
+    .muted {
+      font-size: 12px;
+      color: #666
+    }
+
+    .settings-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 4000
+    }
+
+    .settings-card {
+      background: #fff;
+      border-radius: 12px;
+      max-width: 900px;
+      width: 94%;
+      padding: 16px;
+      max-height: 85vh;
+      overflow: auto
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px
+    }
+
+    .settings-card textarea,
+    .settings-card input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 6px
+    }
+
+    .tag {
+      background: #fff;
+      color: #333;
+      border: 1px solid #ddd;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 11px
+    }
+
+    .account-menu {
+      position: relative
+    }
+
+    .account-btn {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px
+    }
+
+    .account-dropdown {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: 36px;
+      background: #fff;
+      color: #333;
+      min-width: 220px;
+      border-radius: 8px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+      padding: 10px;
+      z-index: 2000
+    }
+
+    .account-menu.open .account-dropdown {
+      display: block
+    }
+
+    .settings-block {
+      border: 1px solid #eee;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px
+    }
+
+    .settings-block h4 {
+      margin-bottom: 8px;
+      font-size: 13px
+    }
+
+    .settings-block .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px
+    }
+
+    .settings-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px
+    }
+
+    .settings-tab-btn {
+      background: #eef2ff;
+      color: #334155;
+      border: 1px solid #c7d2fe;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer
+    }
+
+    .settings-tab-btn.active {
+      background: #5a67d8;
+      color: #fff;
+      border-color: #5a67d8
+    }
+
+    .settings-panel {
+      display: none
+    }
+
+    .settings-panel.active {
+      display: block
+    }
+
+    .notice {
+      position: fixed;
+      top: 70px;
+      right: 18px;
+      z-index: 5000;
+      display: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18)
+    }
+
+    .notice.success {
+      background: #e8f5e9;
+      color: #2e7d32;
+      border: 1px solid #c8e6c9
+    }
+
+    .notice.error {
+      background: #ffebee;
+      color: #c62828;
+      border: 1px solid #ffcdd2
+    }
+
+    .notice.info {
+      background: #e3f2fd;
+      color: #1565c0;
+      border: 1px solid #bbdefb
+    }
 
     /* Scrollbar styling */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
     }
+
     ::-webkit-scrollbar-track {
       background: #f1f1f1;
       border-radius: 4px;
     }
+
     ::-webkit-scrollbar-thumb {
       background: #888;
       border-radius: 4px;
     }
+
     ::-webkit-scrollbar-thumb:hover {
       background: #555;
     }
   </style>
 </head>
+
 <body>
   <!-- Login Screen -->
   <div id="loginScreen" class="login-screen">
     <div class="login-container">
       <div class="login-header">
         <div style="text-align: center; margin-bottom: 20px;">
-          <img src="pg-logo.jpg" alt="Company Logo" onerror="this.style.display='none'" style="max-width: 150px; max-height: 80px; width: auto; height: auto; object-fit: contain;">
+          <img src="pg-logo.jpg" alt="Company Logo" onerror="this.style.display='none'"
+            style="max-width: 150px; max-height: 80px; width: auto; height: auto; object-fit: contain;">
         </div>
         <h1>AC Leakage Monitoring System</h1>
         <p>Login with authorized email</p>
@@ -363,11 +966,14 @@
         <button onclick="sendOtp()" class="login-btn" id="sendOtpBtn">Send OTP</button>
         <div class="otp-row" id="otpRow" style="margin-top:10px;display:none">
           <input type="text" id="loginOtp" placeholder="Enter OTP">
-          <button id="verifyOtpBtn" onclick="verifyOtpLogin()" class="btn" style="background:#667eea">Verify OTP</button>
+          <button id="verifyOtpBtn" onclick="verifyOtpLogin()" class="btn" style="background:#667eea">Verify
+            OTP</button>
         </div>
         <div id="otpActions" style="margin-top:8px;display:none;gap:10px;align-items:center;justify-content:center">
-          <button id="resendOtpBtn" class="btn" onclick="resendOtp()" style="background:#5a67d8;padding:8px 10px">Resend OTP</button>
-          <button id="changeEmailBtn" class="btn" onclick="changeOtpEmail()" style="background:#9e9e9e;padding:8px 10px">Change email</button>
+          <button id="resendOtpBtn" class="btn" onclick="resendOtp()" style="background:#5a67d8;padding:8px 10px">Resend
+            OTP</button>
+          <button id="changeEmailBtn" class="btn" onclick="changeOtpEmail()"
+            style="background:#9e9e9e;padding:8px 10px">Change email</button>
         </div>
         <div class="login-help">OTP will be sent on authorized email.</div>
         <div id="loginError" class="login-error" style="display:none;">Login failed.</div>
@@ -390,11 +996,14 @@
             <span class="live-text">LIVE</span>
           </div>
           <button class="access-indicator" id="accessIndicatorBtn" title="Current location scope">Location: -</button>
-          <select id="navLocationSelect" class="access-indicator" style="display:none;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.18);color:#fff;font-weight:700;font-size:11px;height:28px"></select>
-          <div class="nav-period-filter" title="Charts Time Period Filter (Controls top 6 distribution/pareto charts &amp; Production Line comparison)">
+          <select id="navLocationSelect" class="access-indicator"
+            style="display:none;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.18);color:#fff;font-weight:700;font-size:11px;height:28px"></select>
+          <div class="nav-period-filter"
+            title="Charts Time Period Filter (Controls top 6 distribution/pareto charts &amp; Production Line comparison)">
             <span class="nav-period-icon">📅</span>
             <span class="nav-period-title">Period:</span>
-            <select id="chartsPeriodSelect" onchange="onChartsPeriodChange()" class="nav-period-select" title="Select time period for charts">
+            <select id="chartsPeriodSelect" onchange="onChartsPeriodChange()" class="nav-period-select"
+              title="Select time period for charts">
               <option value="all">All Time</option>
             </select>
           </div>
@@ -405,8 +1014,10 @@
               <a href="javascript:void(0)" onclick="protectedExportToExcel('lastmonth')">Last Month Only</a>
             </div>
           </div>
-          <button class="btn" id="settingsBtn" onclick="openSettings()" style="display:none;background:#2e7d32;">⚙ Settings</button>
-          <button class="btn" id="filtersToggleBtn" onclick="toggleFiltersPanel()" style="background:#1f6feb;">🔎 Filters</button>
+          <button class="btn" id="settingsBtn" onclick="openSettings()" style="display:none;background:#2e7d32;">⚙
+            Settings</button>
+          <button class="btn" id="filtersToggleBtn" onclick="toggleFiltersPanel()" style="background:#1f6feb;">🔎
+            Filters</button>
           <button class="btn" onclick="refreshDashboard()">🔄 Refresh</button>
           <div class="account-menu" id="accountMenu">
             <button class="account-btn" onclick="toggleAccountMenu()">👤 Account</button>
@@ -426,31 +1037,45 @@
         <div class="filters-grid">
           <div class="filter-field">
             <label>Location</label>
-            <select id="fltLocation" onchange="onFilterLocationChange()"><option value="">All Locations</option></select>
+            <select id="fltLocation" onchange="onFilterLocationChange()">
+              <option value="">All Locations</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Plant</label>
-            <select id="fltPlant" onchange="onFilterPlantChange()"><option value="">All Plants</option></select>
+            <select id="fltPlant" onchange="onFilterPlantChange()">
+              <option value="">All Plants</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Product Name</label>
-            <select id="fltProduct" onchange="onFilterProductChange()"><option value="">All Products</option></select>
+            <select id="fltProduct" onchange="onFilterProductChange()">
+              <option value="">All Products</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Line</label>
-            <select id="fltLine"><option value="">All Lines</option></select>
+            <select id="fltLine">
+              <option value="">All Lines</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Defect type</label>
-            <select id="fltDefect"><option value="">All Defects</option></select>
+            <select id="fltDefect">
+              <option value="">All Defects</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Severity</label>
-            <select id="fltSeverity"><option value="">All Severities</option></select>
+            <select id="fltSeverity">
+              <option value="">All Severities</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Action</label>
-            <select id="fltAction"><option value="">All Actions</option></select>
+            <select id="fltAction">
+              <option value="">All Actions</option>
+            </select>
           </div>
           <div class="filter-field">
             <label>Date from</label>
@@ -467,13 +1092,15 @@
         </div>
         <div class="filters-summary" id="filtersSummary">Showing <b>All data</b> within your access scope.</div>
       </div>
-<!-- Stats + QR -->
+      <!-- Stats + QR -->
       <div class="stats-grid">
         <div class="stat-card blue">
           <div class="label">Today's</div>
           <div class="stat-value" id="todayLeakages">
             <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+            <div
+              style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">
+              Not filled</div>
           </div>
         </div>
 
@@ -481,7 +1108,9 @@
           <div class="label">Yesterday</div>
           <div class="stat-value" id="yesterdayTotal">
             <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+            <div
+              style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">
+              Not filled</div>
           </div>
           <div class="plant-breakdown" id="yesterdayBreakdown"></div>
         </div>
@@ -490,7 +1119,9 @@
           <div class="label">Avg Daily</div>
           <div class="stat-value" id="avgDaily">
             <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+            <div
+              style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">
+              Not filled</div>
           </div>
         </div>
 
@@ -498,20 +1129,25 @@
           <div class="label" id="currentMonthTotalLabel">Total</div>
           <div class="stat-value" id="thisMonthLeakages">
             <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+            <div
+              style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">
+              Not filled</div>
           </div>
         </div>
 
         <div class="stat-card orange">
           <div class="label" id="lastMonthTotalLabel">Total</div>
-          <div class="stat-value" id="lastMonthTotal" style="font-size:13px;font-weight:800;line-height:1.2;">No leakage detected</div>
+          <div class="stat-value" id="lastMonthTotal" style="font-size:13px;font-weight:800;line-height:1.2;">No leakage
+            detected</div>
         </div>
 
         <div class="stat-card green">
           <div class="label" id="runningYearTotalLabel">Apr'26 to Till Date</div>
           <div class="stat-value" id="runningYearTotal">
             <div style="font-size:26px;line-height:1;font-weight:900;">-</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">Not filled</div>
+            <div
+              style="font-size:11px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;opacity:0.85;margin-top:2px;">
+              Not filled</div>
           </div>
         </div>
 
@@ -521,7 +1157,8 @@
         </div>
 
         <div class="stat-card">
-          <img src="QR_CODE.png" alt="QR Code" class="qr-image" onerror="this.parentElement.innerHTML='<div style=\'color:#999;font-size:9px\'>QR Code</div>'">
+          <img src="QR_CODE.png" alt="QR Code" class="qr-image"
+            onerror="this.parentElement.innerHTML='<div style=\'color:#999;font-size:9px\'>QR Code</div>'">
         </div>
       </div>
 
@@ -564,11 +1201,14 @@
       <!-- Row 3: 6-Month Trend + Top Contributors (2 columns - 300px height) -->
       <div class="chart-grid-2">
         <div class="chart-container" id="trendChartContainer" style="height:auto; min-height:300px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-            <h3 id="trendChartTitle" style="margin:0; font-size:13px; color:#333; font-weight:700;">📊 6-Month Leakage Trend</h3>
+          <div
+            style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+            <h3 id="trendChartTitle" style="margin:0; font-size:13px; color:#333; font-weight:700;">📊 6-Month Leakage
+              Trend</h3>
             <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span style="font-size:11px; font-weight:700; color:#475569;">Mode:</span>
-              <select id="trendChartMode" onchange="onTrendChartModeChange()" style="font-size:11px; padding:3px 8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-weight:600; color:#1e293b; cursor:pointer;">
+              <select id="trendChartMode" onchange="onTrendChartModeChange()"
+                style="font-size:11px; padding:3px 8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-weight:600; color:#1e293b; cursor:pointer;">
                 <option value="6month">📈 6-Month Trend</option>
                 <option value="date_compare">📅 Date-wise Comparison (2 Dates)</option>
                 <option value="date_range">📆 Date Range (Between 2 Dates)</option>
@@ -578,7 +1218,8 @@
           </div>
 
           <!-- Dynamic Controls Bar for Comparison Inputs -->
-          <div id="trendComparisonControls" style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid #e2e8f0; padding:6px 10px; border-radius:8px; margin-bottom:8px; font-size:11px;">
+          <div id="trendComparisonControls"
+            style="display:none; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid #e2e8f0; padding:6px 10px; border-radius:8px; margin-bottom:8px; font-size:11px;">
             <div id="trendCompInputs" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"></div>
             <div id="trendCompSummary" style="font-weight:700; color:#334155;"></div>
           </div>
@@ -607,14 +1248,14 @@
 
       <!-- Row 5: Operator Leaderboard + 7-Day Trend (2 columns - 300px height) -->
       <div class="chart-grid-2">
-<div class="leaderboard-container">
-          <h3>👥 Operator Monitoring Last 6 Months</h3>
+        <div class="leaderboard-container">
+          <h3>👥 Brazer Monitoring Last 6 Months</h3>
           <div class="leaderboard-content">
             <table class="leaderboard-table">
               <thead>
                 <tr>
                   <th>Rank</th>
-                  <th>Operator</th>
+                  <th>Brazer</th>
                   <th>Total</th>
                   <th id="month1Header">Jan-26</th>
                   <th id="month2Header">Dec-25</th>
@@ -639,8 +1280,10 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <h3 style="margin-bottom:0;">Recent Reports</h3>
           <div style="display:flex; gap:8px;">
-            <input type="text" id="reportSearch" placeholder="Search..." oninput="updateReportsTable()" style="padding:4px 8px; border:1px solid #ddd; border-radius:4px; font-size:11px; width:150px;">
-            <select id="reportLimit" onchange="updateReportsTable()" style="padding:4px 8px; border:1px solid #ddd; border-radius:4px; font-size:11px;">
+            <input type="text" id="reportSearch" placeholder="Search..." oninput="updateReportsTable()"
+              style="padding:4px 8px; border:1px solid #ddd; border-radius:4px; font-size:11px; width:150px;">
+            <select id="reportLimit" onchange="updateReportsTable()"
+              style="padding:4px 8px; border:1px solid #ddd; border-radius:4px; font-size:11px;">
               <option value="50">Last 50 entries</option>
               <option value="all">All entries</option>
             </select>
@@ -676,281 +1319,381 @@
   <div id="settingsModal" class="settings-modal">
     <div class="settings-card">
       <h3 style="margin-bottom:10px">Access & Hierarchy Settings</h3>
-      <p class="muted" style="margin-bottom:10px">IT Admin/Admin can manage hierarchy and access without editing JSON.</p>
+      <p class="muted" style="margin-bottom:10px">IT Admin/Admin can manage hierarchy and access without editing JSON.
+      </p>
       <div class="settings-tabs">
-        <button class="settings-tab-btn active" data-tab="employees" onclick="switchSettingsTab('employees')">Employees & Admins</button>
-        <button class="settings-tab-btn" data-tab="hierarchy" onclick="switchSettingsTab('hierarchy')">Hierarchy</button>
+        <button class="settings-tab-btn active" data-tab="employees" onclick="switchSettingsTab('employees')">Employees
+          & Admins</button>
+        <button class="settings-tab-btn" data-tab="hierarchy"
+          onclick="switchSettingsTab('hierarchy')">Hierarchy</button>
         <button class="settings-tab-btn" data-tab="qr" onclick="switchSettingsTab('qr')">QR Report</button>
-        <button class="settings-tab-btn" data-tab="monthly" onclick="switchSettingsTab('monthly')">✉️ Monthly Reports</button>
+        <button class="settings-tab-btn" data-tab="monthly" onclick="switchSettingsTab('monthly')">✉️ Monthly
+          Reports</button>
         <button class="settings-tab-btn" data-tab="logs" onclick="switchSettingsTab('logs')">Audit Logs</button>
       </div>
       <div>
         <div class="settings-panel active" data-panel="hierarchy">
-        <div class="settings-block">
-          <h4>Hierarchy: Location → Plant → Line</h4>
-          <p class="muted" style="margin-bottom:8px">Add a location first, then add a plant under that location, and finally add lines under that plant.</p>
-          <div class="row" style="grid-template-columns:1fr 1fr auto">
-            <input id="newLocationName" type="text" placeholder="e.g. Noida">
-            <span></span>
-            <button type="button" class="btn" onclick="addNewLocation()" style="background:#5a67d8">Add Location</button>
+          <div class="settings-block">
+            <h4>Hierarchy: Location → Plant → Line</h4>
+            <p class="muted" style="margin-bottom:8px">Add a location first, then add a plant under that location, and
+              finally add lines under that plant.</p>
+            <div class="row" style="grid-template-columns:1fr 1fr auto">
+              <input id="newLocationName" type="text" placeholder="e.g. Noida">
+              <span></span>
+              <button type="button" class="btn" onclick="addNewLocation()" style="background:#5a67d8">Add
+                Location</button>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <select id="hierPickLocation">
+                <option value="">Select location</option>
+              </select>
+              <input id="newPlantUnderLoc" type="text" placeholder="e.g. Plant-1">
+              <button type="button" class="btn" onclick="addPlantUnderLocation()" style="background:#5a67d8">Add
+                Plant</button>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <select id="hierLineLocation" onchange="syncLinePlantDropdowns()">
+                <option value="">Select Location</option>
+              </select>
+              <select id="hierLinePlant">
+                <option value="">Select Plant</option>
+              </select>
+              <input id="newLineName" type="text" placeholder="e.g. Line-A">
+            </div>
+            <button type="button" class="btn" onclick="addLineUnderPlant()"
+              style="margin-top:8px;background:#5a67d8">Add Line</button>
+            <h4 style="margin-top:10px">Current Structure</h4>
+            <div id="currentStructureBox"
+              style="max-height:180px;overflow:auto;border:1px solid #eee;border-radius:8px;padding:8px;font-size:12px">
+            </div>
           </div>
-          <div class="row" style="margin-top:8px">
-            <select id="hierPickLocation"><option value="">Select location</option></select>
-            <input id="newPlantUnderLoc" type="text" placeholder="e.g. Plant-1">
-            <button type="button" class="btn" onclick="addPlantUnderLocation()" style="background:#5a67d8">Add Plant</button>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <select id="hierLineLocation" onchange="syncLinePlantDropdowns()"><option value="">Select Location</option></select>
-            <select id="hierLinePlant"><option value="">Select Plant</option></select>
-            <input id="newLineName" type="text" placeholder="e.g. Line-A">
-          </div>
-          <button type="button" class="btn" onclick="addLineUnderPlant()" style="margin-top:8px;background:#5a67d8">Add Line</button>
-          <h4 style="margin-top:10px">Current Structure</h4>
-          <div id="currentStructureBox" style="max-height:180px;overflow:auto;border:1px solid #eee;border-radius:8px;padding:8px;font-size:12px"></div>
-        </div>
         </div>
         <div class="settings-panel" data-panel="qr">
-        <div class="settings-block">
-          <h4>Defect types (per location — QR form)</h4>
-          <div class="row">
-            <select id="defectPickLocation"><option value="">Select location</option></select>
-            <input id="defectListCsv" type="text" placeholder="Comma separated (e.g. Assembly Line Defect, HE Shop Defect)">
-            <button type="button" class="btn" onclick="addLocationDefects()" style="background:#5a67d8">Set defects</button>
+          <div class="settings-block">
+            <h4>Defect types (per location — QR form)</h4>
+            <div class="row">
+              <select id="defectPickLocation">
+                <option value="">Select location</option>
+              </select>
+              <input id="defectListCsv" type="text"
+                placeholder="Comma separated (e.g. Assembly Line Defect, HE Shop Defect)">
+              <button type="button" class="btn" onclick="addLocationDefects()" style="background:#5a67d8">Set
+                defects</button>
+            </div>
           </div>
-        </div>
-        <div class="settings-block">
-          <h4>QR Product Form Configuration</h4>
-          <div class="row">
-            <select id="productCfgLocation"><option value="">Select location (optional)</option></select>
-            <input id="productCfgName" type="text" placeholder="Product name (e.g. Window Line)">
-            <input id="productCfgLines" type="text" placeholder="Production lines CSV">
+          <div class="settings-block">
+            <h4>Plant-wise Operators (QR Report)</h4>
+            <p class="muted" style="margin-bottom:8px">Add or manage operators per Location &amp; Plant for the QR
+              Report dropdown. Existing operators from leakage data also load automatically.</p>
+            <div class="row">
+              <select id="opPickLocation" onchange="syncOperatorPlantDropdown()">
+                <option value="">Select Location</option>
+              </select>
+              <select id="opPickPlant" onchange="renderPlantOperatorsBox()">
+                <option value="">Select Plant</option>
+              </select>
+              <input id="opInputName" type="text" placeholder="Operator name(s), comma separated">
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="btn" onclick="addPlantOperators()" style="background:#5a67d8">Add
+                Operator(s)</button>
+              <button type="button" class="btn" onclick="importOperatorsFromData()" style="background:#0d9488">Import
+                from Leakage Data</button>
+            </div>
+            <div id="plantOperatorsBox"
+              style="max-height:160px;overflow:auto;border:1px solid #eee;border-radius:8px;padding:8px;font-size:12px;margin-top:8px">
+            </div>
           </div>
-          <div class="row" style="margin-top:8px">
-            <input id="productCfgDefects" type="text" placeholder="Defect types CSV (optional override)">
-            <input id="productCfgStages" type="text" placeholder="Detection stages CSV">
-            <input id="productCfgJoints" type="text" placeholder="Joints CSV (e.g. J1:Desc, J2:Desc)">
+          <div class="settings-block">
+            <h4>QR Product Form Configuration</h4>
+            <div class="row">
+              <select id="productCfgLocation">
+                <option value="">Select location (optional)</option>
+              </select>
+              <input id="productCfgName" type="text" placeholder="Product name (e.g. Window Line)">
+              <input id="productCfgLines" type="text" placeholder="Production lines CSV">
+            </div>
+            <div class="row" style="margin-top:8px">
+              <input id="productCfgDefects" type="text" placeholder="Defect types CSV (optional override)">
+              <input id="productCfgStages" type="text" placeholder="Detection stages CSV">
+              <input id="productCfgJoints" type="text" placeholder="Joints CSV (e.g. J1:Desc, J2:Desc)">
+            </div>
+            <div class="row" style="margin-top:8px">
+              <input id="productCfgImg1" type="text" placeholder="Image 1 URL or file name">
+              <input id="productCfgImg2" type="text" placeholder="Image 2 URL or file name">
+              <button type="button" class="btn" onclick="addOrUpdateProductConfig()" style="background:#5a67d8">Add /
+                Update Product</button>
+            </div>
           </div>
-          <div class="row" style="margin-top:8px">
-            <input id="productCfgImg1" type="text" placeholder="Image 1 URL or file name">
-            <input id="productCfgImg2" type="text" placeholder="Image 2 URL or file name">
-            <button type="button" class="btn" onclick="addOrUpdateProductConfig()" style="background:#5a67d8">Add / Update Product</button>
-          </div>
-        </div>
         </div>
         <div class="settings-panel" data-panel="employees">
-        <div class="settings-block">
-          <h4>Access Overview</h4>
-          <div class="row" style="grid-template-columns:1fr 1fr;align-items:center">
-            <div id="employeeAccessCount" class="muted">Employees: 0</div>
-            <div id="adminAccessCount" class="muted">Admins: 0</div>
+          <div class="settings-block">
+            <h4>Access Overview</h4>
+            <div class="row" style="grid-template-columns:1fr 1fr;align-items:center">
+              <div id="employeeAccessCount" class="muted">Employees: 0</div>
+              <div id="adminAccessCount" class="muted">Admins: 0</div>
+            </div>
+            <div style="max-height:160px;overflow:auto;border:1px solid #eee;border-radius:8px;margin-top:8px">
+              <table style="width:100%;font-size:12px">
+                <thead>
+                  <tr>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Locations</th>
+                    <th>Plants</th>
+                  </tr>
+                </thead>
+                <tbody id="accessSummaryBody"></tbody>
+              </table>
+            </div>
           </div>
-          <div style="max-height:160px;overflow:auto;border:1px solid #eee;border-radius:8px;margin-top:8px">
-            <table style="width:100%;font-size:12px">
-              <thead><tr><th>Email</th><th>Role</th><th>Locations</th><th>Plants</th></tr></thead>
-              <tbody id="accessSummaryBody"></tbody>
-            </table>
+          <div class="settings-block">
+            <h4>Employee Access (QR Report)</h4>
+            <div class="row">
+              <input id="empEmail" type="email" placeholder="employee@company.com">
+              <select id="empPickLocation" onchange="syncEmpPlantDropdown()">
+                <option value="">Location</option>
+              </select>
+              <select id="empPickPlant">
+                <option value="">Plant</option>
+              </select>
+            </div>
+            <button type="button" class="btn" onclick="addEmployeeAccess()"
+              style="margin-top:8px;background:#5a67d8">Add / Update Employee</button>
           </div>
-        </div>
-        <div class="settings-block">
-          <h4>Employee Access (QR Report)</h4>
-          <div class="row">
-            <input id="empEmail" type="email" placeholder="employee@company.com">
-            <select id="empPickLocation" onchange="syncEmpPlantDropdown()"><option value="">Location</option></select>
-            <select id="empPickPlant"><option value="">Plant</option></select>
+          <div class="settings-block">
+            <h4>Admin Access (Dashboard)</h4>
+            <div class="row">
+              <input id="adminEmail" type="email" placeholder="admin@company.com">
+              <select id="adminRoleSelect">
+                <option value="full_access">full_access</option>
+                <option value="location_admin">location_admin</option>
+                <option value="plant_admin">plant_admin</option>
+                <option value="admin">admin</option>
+                <option value="it_admin">it_admin</option>
+              </select>
+              <select id="adminScopeLocation">
+                <option value="">Scope: location (for location_admin)</option>
+              </select>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <select id="adminScopePlant">
+                <option value="">Scope: plant (for plant_admin)</option>
+              </select>
+              <span class="muted" style="grid-column:span 2">Use scope dropdowns according to the selected role.</span>
+            </div>
+            <button type="button" class="btn" onclick="addAdminAccess()" style="margin-top:8px;background:#5a67d8">Add /
+              Update Admin</button>
           </div>
-          <button type="button" class="btn" onclick="addEmployeeAccess()" style="margin-top:8px;background:#5a67d8">Add / Update Employee</button>
-        </div>
-        <div class="settings-block">
-          <h4>Admin Access (Dashboard)</h4>
-          <div class="row">
-            <input id="adminEmail" type="email" placeholder="admin@company.com">
-            <select id="adminRoleSelect">
-              <option value="full_access">full_access</option>
-              <option value="location_admin">location_admin</option>
-              <option value="plant_admin">plant_admin</option>
-              <option value="admin">admin</option>
-              <option value="it_admin">it_admin</option>
-            </select>
-            <select id="adminScopeLocation"><option value="">Scope: location (for location_admin)</option></select>
+          <div class="settings-block">
+            <h4>Security Passwords (From HTML)</h4>
+            <div class="row">
+              <input id="settingsPinInput" type="text" placeholder="Settings password">
+              <input id="excelPinInput" type="text" placeholder="Excel password">
+              <button type="button" class="btn" onclick="applyPinChangesInUI()" style="background:#5a67d8">Apply In
+                UI</button>
+            </div>
+            <span class="muted">These passwords are applied from index settings UI and saved to config on Save.</span>
           </div>
-          <div class="row" style="margin-top:8px">
-            <select id="adminScopePlant"><option value="">Scope: plant (for plant_admin)</option></select>
-            <span class="muted" style="grid-column:span 2">Use scope dropdowns according to the selected role.</span>
-          </div>
-          <button type="button" class="btn" onclick="addAdminAccess()" style="margin-top:8px;background:#5a67d8">Add / Update Admin</button>
-        </div>
-        <div class="settings-block">
-          <h4>Security Passwords (From HTML)</h4>
-          <div class="row">
-            <input id="settingsPinInput" type="text" placeholder="Settings password">
-            <input id="excelPinInput" type="text" placeholder="Excel password">
-            <button type="button" class="btn" onclick="applyPinChangesInUI()" style="background:#5a67d8">Apply In UI</button>
-          </div>
-          <span class="muted">These passwords are applied from index settings UI and saved to config on Save.</span>
-        </div>
         </div>
         <div class="settings-panel" data-panel="monthly">
-        <div class="settings-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <h4 style="margin:0">✉️ Automated Monthly Plant-wise Report & CC Setup</h4>
-            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;font-size:13px;color:#1e293b">
-              <input type="checkbox" id="monthlyAutoReportEnabled" style="width:16px;height:16px" checked>
-              Enable Auto-Email
-            </label>
-          </div>
-          <p class="muted" style="margin-bottom:12px">
-            Automatically compiles and sends a plant-wise monthly leakage performance report on the 1st of every month at 12:00 AM (Midnight IST).
-          </p>
-
-          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px">
-            <h5 style="margin:0 0 8px 0;font-size:13px;color:#334155">🌐 Global Default Recipients &amp; Schedule (Applied if plant-specific is not set)</h5>
-            <div class="row" style="grid-template-columns:1fr 1fr 180px;margin-bottom:8px">
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Primary Recipient (To):</label>
-                <input id="monthlyDefaultTo" type="text" placeholder="e.g. verify.software2040@pgel.in">
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">CC Recipients (Carbon Copy):</label>
-                <input id="monthlyDefaultCc" type="text" placeholder="e.g. quality@pgel.in, admin@pgel.in">
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">1st of Month Time (IST):</label>
-                <select id="monthlySendHour">
-                  <option value="0">12:00 AM (Midnight)</option>
-                  <option value="1">01:00 AM</option>
-                  <option value="6">06:00 AM</option>
-                  <option value="8">08:00 AM</option>
-                  <option value="9">09:00 AM</option>
-                </select>
-              </div>
+          <div class="settings-block">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <h4 style="margin:0">✉️ Automated Monthly Plant-wise Report & CC Setup</h4>
+              <label
+                style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;font-size:13px;color:#1e293b">
+                <input type="checkbox" id="monthlyAutoReportEnabled" style="width:16px;height:16px" checked>
+                Enable Auto-Email
+              </label>
             </div>
-            <div style="font-size:11px;color:#64748b">Separate multiple email addresses with commas. Auto-trigger compiles previous month data in IST.</div>
-          </div>
+            <p class="muted" style="margin-bottom:12px">
+              Automatically compiles and sends a plant-wise monthly leakage performance report on the 1st of every month
+              at 12:00 AM (Midnight IST).
+            </p>
 
-          <div class="settings-block" style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px">
-            <h5 style="margin:0 0 8px 0;font-size:13px;color:#334155">🏢 Location &amp; Plant-wise Custom Routing (Overrides &amp; Grouping)</h5>
-            <p class="muted" style="margin-bottom:8px">Map email recipients for an entire location (e.g. Pune, Supa) or specify individual plant overrides (e.g. PGTL, Plant-2).</p>
-            <div class="row" style="grid-template-columns:130px 140px 1fr 1fr auto;gap:8px;align-items:end">
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Location:</label>
-                <select id="monthlyRouteLocation" onchange="syncMonthlyRoutePlantDropdown()"><option value="*">All Locations</option></select>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px">
+              <h5 style="margin:0 0 8px 0;font-size:13px;color:#334155">🌐 Global Default Recipients &amp; Schedule
+                (Applied if plant-specific is not set)</h5>
+              <div class="row" style="grid-template-columns:1fr 1fr 180px;margin-bottom:8px">
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Primary
+                    Recipient (To):</label>
+                  <input id="monthlyDefaultTo" type="text" placeholder="e.g. verify.software2040@pgel.in">
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">CC
+                    Recipients (Carbon Copy):</label>
+                  <input id="monthlyDefaultCc" type="text" placeholder="e.g. quality@pgel.in, admin@pgel.in">
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">1st of
+                    Month Time (IST):</label>
+                  <select id="monthlySendHour">
+                    <option value="0">12:00 AM (Midnight)</option>
+                    <option value="1">01:00 AM</option>
+                    <option value="6">06:00 AM</option>
+                    <option value="8">08:00 AM</option>
+                    <option value="9">09:00 AM</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Plant Target:</label>
-                <select id="monthlyRoutePlant"><option value="*">* (All Plants in Location)</option></select>
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">To Email(s):</label>
-                <input id="monthlyRouteTo" type="text" placeholder="e.g. pune.head@pgel.in">
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">CC Email(s):</label>
-                <input id="monthlyRouteCc" type="text" placeholder="e.g. pune.qa@pgel.in">
-              </div>
-              <div>
-                <button type="button" class="btn" onclick="saveLocationPlantEmailRoute()" style="background:#5a67d8">Set Route</button>
-              </div>
+              <div style="font-size:11px;color:#64748b">Separate multiple email addresses with commas. Auto-trigger
+                compiles previous month data in IST.</div>
             </div>
 
-            <div style="max-height:160px;overflow:auto;border:1px solid #eee;border-radius:6px;margin-top:10px">
-              <table style="width:100%;font-size:12px;border-collapse:collapse;">
-                <thead style="background:#f1f5f9;color:#475569;">
-                  <tr>
-                    <th style="padding:6px 8px;text-align:left;">Scope / Level</th>
-                    <th style="padding:6px 8px;text-align:left;">To</th>
-                    <th style="padding:6px 8px;text-align:left;">CC</th>
-                    <th style="padding:6px 8px;text-align:center;width:60px;">Action</th>
-                  </tr>
-                </thead>
-                <tbody id="monthlyPlantRoutesTableBody"></tbody>
-              </table>
-            </div>
-          </div>
+            <div class="settings-block"
+              style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px">
+              <h5 style="margin:0 0 8px 0;font-size:13px;color:#334155">🏢 Location &amp; Plant-wise Custom Routing
+                (Overrides &amp; Grouping)</h5>
+              <p class="muted" style="margin-bottom:8px">Map email recipients for an entire location (e.g. Pune, Supa)
+                or specify individual plant overrides (e.g. PGTL, Plant-2).</p>
+              <div class="row" style="grid-template-columns:130px 140px 1fr 1fr auto;gap:8px;align-items:end">
+                <div>
+                  <label
+                    style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Location:</label>
+                  <select id="monthlyRouteLocation" onchange="syncMonthlyRoutePlantDropdown()">
+                    <option value="*">All Locations</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">Plant
+                    Target:</label>
+                  <select id="monthlyRoutePlant">
+                    <option value="*">* (All Plants in Location)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">To
+                    Email(s):</label>
+                  <input id="monthlyRouteTo" type="text" placeholder="e.g. pune.head@pgel.in">
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#64748b;display:block;margin-bottom:4px">CC
+                    Email(s):</label>
+                  <input id="monthlyRouteCc" type="text" placeholder="e.g. pune.qa@pgel.in">
+                </div>
+                <div>
+                  <button type="button" class="btn" onclick="saveLocationPlantEmailRoute()"
+                    style="background:#5a67d8">Set Route</button>
+                </div>
+              </div>
 
-          <!-- Test / On-demand Email Trigger Card -->
-          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:16px;">
-            <h5 style="margin:0 0 6px 0;font-size:13px;color:#166534">⚡ Test &amp; Live Email Preview</h5>
-            <p style="margin:0 0 10px 0;font-size:12px;color:#15803d">Preview the exact email layout on screen or dispatch a test report email directly.</p>
-            <div class="row" style="grid-template-columns:110px 120px 120px 1fr auto auto;gap:8px;align-items:end">
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Target Month:</label>
-                <select id="monthlyTestMonth">
-                  <option value="last">Previous Month (Default)</option>
-                  <option value="current">Current Month So Far</option>
-                </select>
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Target Location:</label>
-                <select id="monthlyTestLocation" onchange="syncMonthlyTestPlantDropdown()"><option value="*">All Locations</option></select>
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Target Plant:</label>
-                <select id="monthlyTestPlant"><option value="*">All Plants</option></select>
-              </div>
-              <div>
-                <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Test Email Override (Optional):</label>
-                <input id="monthlyTestEmailOverride" type="text" placeholder="Leave blank to use configured To/CC">
-              </div>
-              <div>
-                <button type="button" class="btn" id="previewEmailBtn" onclick="previewMonthlyEmailModal()" style="background:#4f46e5;color:#fff;">👁️ Preview</button>
-              </div>
-              <div>
-                <button type="button" class="btn" id="sendTestReportBtn" onclick="triggerMonthlyEmailTest()" style="background:#16a34a;color:#fff;">🚀 Send Email</button>
+              <div style="max-height:160px;overflow:auto;border:1px solid #eee;border-radius:6px;margin-top:10px">
+                <table style="width:100%;font-size:12px;border-collapse:collapse;">
+                  <thead style="background:#f1f5f9;color:#475569;">
+                    <tr>
+                      <th style="padding:6px 8px;text-align:left;">Scope / Level</th>
+                      <th style="padding:6px 8px;text-align:left;">To</th>
+                      <th style="padding:6px 8px;text-align:left;">CC</th>
+                      <th style="padding:6px 8px;text-align:center;width:60px;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="monthlyPlantRoutesTableBody"></tbody>
+                </table>
               </div>
             </div>
-            <div id="monthlyTestResultMsg" style="margin-top:8px;font-size:12px;display:none;padding:8px;border-radius:6px;"></div>
-          </div>
 
-          <!-- Email Activity Delivery Logs Card -->
-          <div class="settings-block" style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:12px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <h5 style="margin:0;font-size:13px;color:#334155">📋 Email Activity & Delivery Logs</h5>
-              <button type="button" class="btn" onclick="loadEmailActivityLogs()" style="background:#5a67d8;padding:4px 10px;font-size:11px;">🔄 Refresh Email Logs</button>
+            <!-- Test / On-demand Email Trigger Card -->
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:16px;">
+              <h5 style="margin:0 0 6px 0;font-size:13px;color:#166534">⚡ Test &amp; Live Email Preview</h5>
+              <p style="margin:0 0 10px 0;font-size:12px;color:#15803d">Preview the exact email layout on screen or
+                dispatch a test report email directly.</p>
+              <div class="row" style="grid-template-columns:110px 120px 120px 1fr auto auto;gap:8px;align-items:end">
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Target
+                    Month:</label>
+                  <select id="monthlyTestMonth">
+                    <option value="last">Previous Month (Default)</option>
+                    <option value="current">Current Month So Far</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Target
+                    Location:</label>
+                  <select id="monthlyTestLocation" onchange="syncMonthlyTestPlantDropdown()">
+                    <option value="*">All Locations</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Target
+                    Plant:</label>
+                  <select id="monthlyTestPlant">
+                    <option value="*">All Plants</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size:11px;font-weight:600;color:#166534;display:block;margin-bottom:4px">Test Email
+                    Override (Optional):</label>
+                  <input id="monthlyTestEmailOverride" type="text" placeholder="Leave blank to use configured To/CC">
+                </div>
+                <div>
+                  <button type="button" class="btn" id="previewEmailBtn" onclick="previewMonthlyEmailModal()"
+                    style="background:#4f46e5;color:#fff;">👁️ Preview</button>
+                </div>
+                <div>
+                  <button type="button" class="btn" id="sendTestReportBtn" onclick="triggerMonthlyEmailTest()"
+                    style="background:#16a34a;color:#fff;">🚀 Send Email</button>
+                </div>
+              </div>
+              <div id="monthlyTestResultMsg"
+                style="margin-top:8px;font-size:12px;display:none;padding:8px;border-radius:6px;"></div>
             </div>
-            <div style="max-height:180px;overflow:auto;border:1px solid #eee;border-radius:6px;">
-              <table style="width:100%;font-size:11px;border-collapse:collapse;">
-                <thead style="background:#f1f5f9;color:#475569;">
-                  <tr>
-                    <th style="padding:6px 8px;text-align:left;">Time</th>
-                    <th style="padding:6px 8px;text-align:left;">Plant & Period</th>
-                    <th style="padding:6px 8px;text-align:left;">To / CC</th>
-                    <th style="padding:6px 8px;text-align:center;">Leaks</th>
-                    <th style="padding:6px 8px;text-align:center;">Status</th>
-                  </tr>
-                </thead>
-                <tbody id="emailActivityLogsBody"></tbody>
-              </table>
-            </div>
-          </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
-            <button type="button" class="btn" onclick="installAppsScriptMonthlyTrigger()" style="background:#475569">⏰ Verify / Install Apps Script Trigger</button>
-            <button type="button" class="btn" onclick="saveMonthlyEmailSettingsFromUI()" style="background:#2e7d32">Save Email Settings</button>
+            <!-- Email Activity Delivery Logs Card -->
+            <div class="settings-block"
+              style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <h5 style="margin:0;font-size:13px;color:#334155">📋 Email Activity & Delivery Logs</h5>
+                <button type="button" class="btn" onclick="loadEmailActivityLogs()"
+                  style="background:#5a67d8;padding:4px 10px;font-size:11px;">🔄 Refresh Email Logs</button>
+              </div>
+              <div style="max-height:180px;overflow:auto;border:1px solid #eee;border-radius:6px;">
+                <table style="width:100%;font-size:11px;border-collapse:collapse;">
+                  <thead style="background:#f1f5f9;color:#475569;">
+                    <tr>
+                      <th style="padding:6px 8px;text-align:left;">Time</th>
+                      <th style="padding:6px 8px;text-align:left;">Plant & Period</th>
+                      <th style="padding:6px 8px;text-align:left;">To / CC</th>
+                      <th style="padding:6px 8px;text-align:center;">Leaks</th>
+                      <th style="padding:6px 8px;text-align:center;">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="emailActivityLogsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+              <button type="button" class="btn" onclick="installAppsScriptMonthlyTrigger()" style="background:#475569">⏰
+                Verify / Install Apps Script Trigger</button>
+              <button type="button" class="btn" onclick="saveMonthlyEmailSettingsFromUI()"
+                style="background:#2e7d32">Save Email Settings</button>
+            </div>
           </div>
-        </div>
         </div>
         <div class="settings-panel" data-panel="logs">
-        <div class="settings-block">
-          <h4>Audit Logs</h4>
-          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-            <button type="button" class="btn" onclick="loadAuditLogs()" style="background:#5a67d8">Refresh Logs</button>
-            <span class="muted">Shows recent admin login and employee report submit activity.</span>
+          <div class="settings-block">
+            <h4>Audit Logs</h4>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+              <button type="button" class="btn" onclick="loadAuditLogs()" style="background:#5a67d8">Refresh
+                Logs</button>
+              <span class="muted">Shows recent admin login and employee report submit activity.</span>
+            </div>
+            <div style="max-height:240px;overflow:auto;border:1px solid #eee;border-radius:8px">
+              <table style="width:100%;font-size:12px">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Activity</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsBody"></tbody>
+              </table>
+            </div>
           </div>
-          <div style="max-height:240px;overflow:auto;border:1px solid #eee;border-radius:8px">
-            <table style="width:100%;font-size:12px">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Activity</th>
-                  <th>Source</th>
-                </tr>
-              </thead>
-              <tbody id="auditLogsBody"></tbody>
-            </table>
-          </div>
-        </div>
         </div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
@@ -963,7 +1706,8 @@
     <div class="settings-card" style="max-width:420px">
       <h3 style="margin-bottom:6px" id="pinTitle">Enter password</h3>
       <p class="muted" style="margin-bottom:10px" id="pinSubtitle">This action is protected.</p>
-      <input id="pinInput" type="password" placeholder="Password" style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px">
+      <input id="pinInput" type="password" placeholder="Password"
+        style="width:100%;padding:12px;border:1px solid #ddd;border-radius:8px">
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
         <button class="btn" onclick="closePinModal(false)" style="background:#9e9e9e">Cancel</button>
         <button class="btn" onclick="closePinModal(true)" style="background:#5a67d8">OK</button>
@@ -973,18 +1717,24 @@
 
   <!-- Email Live Preview Modal -->
   <div id="emailPreviewModal" class="settings-modal" style="display:none;z-index:9999;">
-    <div class="settings-card" style="max-width:760px;width:95%;height:90vh;display:flex;flex-direction:column;padding:16px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:12px;">
+    <div class="settings-card"
+      style="max-width:760px;width:95%;height:90vh;display:flex;flex-direction:column;padding:16px;">
+      <div
+        style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:12px;">
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:22px;">✉️</span>
           <div>
-            <h3 style="margin:0;font-size:16px;color:#0f172a;" id="previewModalTitle">Monthly Report Email Live Preview</h3>
-            <div style="font-size:11px;color:#64748b;" id="previewModalSubtitle">Simulating the rendered email layout for recipients.</div>
+            <h3 style="margin:0;font-size:16px;color:#0f172a;" id="previewModalTitle">Monthly Report Email Live Preview
+            </h3>
+            <div style="font-size:11px;color:#64748b;" id="previewModalSubtitle">Simulating the rendered email layout
+              for recipients.</div>
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button class="btn" onclick="triggerMonthlyEmailTest()" style="background:#16a34a;padding:6px 14px;font-size:12px;">🚀 Send Email Now</button>
-          <button class="btn" onclick="closeEmailPreviewModal()" style="background:#64748b;padding:6px 14px;font-size:12px;">✕ Close</button>
+          <button class="btn" onclick="triggerMonthlyEmailTest()"
+            style="background:#16a34a;padding:6px 14px;font-size:12px;">🚀 Send Email Now</button>
+          <button class="btn" onclick="closeEmailPreviewModal()"
+            style="background:#64748b;padding:6px 14px;font-size:12px;">✕ Close</button>
         </div>
       </div>
       <div style="flex:1;background:#f8fafc;border-radius:8px;border:1px solid #cbd5e1;overflow:hidden;display:flex;">
@@ -1023,7 +1773,7 @@
         firebase.initializeApp(firebaseConfig);
         database = firebase.database();
         console.log('Firebase Realtime Database initialized');
-        
+
         const connectedRef = database.ref('.info/connected');
         connectedRef.on('value', (snap) => {
           isConnected = snap.val() === true;
@@ -1057,9 +1807,9 @@
       document.body.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f3f4f6;padding:20px;font-family:Segoe UI,Arial,sans-serif"><div style="max-width:420px;background:#fff;padding:20px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.12);text-align:center"><h2 style="margin:0 0 8px;color:#111827">Desktop Access Only</h2><p style="margin:0;color:#4b5563">Dashboard is available only on desktop/laptop. Please use the QR Report page on mobile.</p></div></div>';
     }
 
-    function normalizeEmail(v){ return String(v || '').trim().toLowerCase(); }
-    function emailKey(email){ return normalizeEmail(email).replace(/\./g, ','); }
-    function parseList(input){ const s=String(input||'').trim(); if(!s) return ['*']; return s.split(',').map(x=>x.trim()).filter(Boolean); }
+    function normalizeEmail(v) { return String(v || '').trim().toLowerCase(); }
+    function emailKey(email) { return normalizeEmail(email).replace(/\./g, ','); }
+    function parseList(input) { const s = String(input || '').trim(); if (!s) return ['*']; return s.split(',').map(x => x.trim()).filter(Boolean); }
     function toScopeList(value) {
       if (Array.isArray(value)) {
         return value.map((x) => String(x || '').trim()).filter(Boolean);
@@ -1089,7 +1839,7 @@
         body: JSON.stringify({ action, ...payload })
       });
       let data = {};
-      try { data = await response.json(); } catch {}
+      try { data = await response.json(); } catch { }
       if (!response.ok || data.ok === false) throw new Error(data.error || 'Apps Script request failed');
       return data;
     }
@@ -1120,7 +1870,7 @@
         throw new Error('Live Server cannot serve /api/otp. Use "start-local.bat" for local testing.');
       }
       let data = {};
-      try { data = await response.json(); } catch {}
+      try { data = await response.json(); } catch { }
       if (!response.ok || data.ok === false) throw new Error(data.error || 'OTP request failed');
       return data;
     }
@@ -1239,18 +1989,36 @@
       if (tabName === 'monthly') loadEmailActivityLogs();
       else if (tabName === 'logs') loadAuditLogs();
     }
-    function isItAdmin(){ return APP_STATE.profile?.role === 'it_admin'; }
-    function canOpenSettings(){ return ['it_admin', 'full_access'].includes(APP_STATE.profile?.role); }
-    function canViewLocation(location){
+    function isItAdmin() { return APP_STATE.profile?.role === 'it_admin'; }
+    function canOpenSettings() { return ['it_admin', 'full_access'].includes(APP_STATE.profile?.role); }
+    function canViewLocation(location) {
       const allowedLocations = toScopeList(APP_STATE.profile?.allowedLocations);
       if (!allowedLocations.length || allowedLocations.includes('*')) return true;
       const loc = canonicalLocationName(location);
       return allowedLocations.some((x) => canonicalLocationName(x) === loc);
     }
-    function canViewPlant(plant){
+    function canViewPlant(plant) {
       const allowedPlants = toScopeList(APP_STATE.profile?.allowedPlants);
       if (!allowedPlants.length || allowedPlants.includes('*')) return true;
       return allowedPlants.some((x) => isPlantMatch(x, plant));
+    }
+    function normalizeOperatorName(rawName, plant, location) {
+      const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
+      if (!cleaned) return '';
+      const low = cleaned.toLowerCase();
+      const canonPlant = canonicalPlantName(plant || '');
+      const canonLoc = canonicalLocationName(location || '');
+      if (canonPlant === 'NGM' && canonLoc === 'pune') {
+        if (low === 'not share operator name' || low.startsWith('not share')) {
+          return 'Swapnil Bade';
+        }
+      }
+      if (canonPlant === 'PGTL') {
+        if (low === 'n/a' || low === 'na' || low === 'n.a.' || low === 'n.a') {
+          return 'Sams Nizami';
+        }
+      }
+      return cleaned;
     }
     function canonicalPlantName(value) {
       const raw = String(value || '').trim();
@@ -1365,7 +2133,7 @@
       Object.keys(dashboardCharts).forEach((k) => {
         try {
           if (dashboardCharts[k] && typeof dashboardCharts[k].destroy === 'function') dashboardCharts[k].destroy();
-        } catch (e) {}
+        } catch (e) { }
       });
       dashboardCharts = {};
     }
@@ -1439,11 +2207,12 @@
     function populateSettingsHierarchyDropdowns() {
       const cfg = APP_STATE.config || {};
       const locs = getLocationNames(cfg);
-      ['hierPickLocation', 'hierLineLocation', 'defectPickLocation', 'empPickLocation', 'adminScopeLocation', 'productCfgLocation'].forEach((id) => {
+      ['hierPickLocation', 'hierLineLocation', 'defectPickLocation', 'empPickLocation', 'adminScopeLocation', 'productCfgLocation', 'opPickLocation'].forEach((id) => {
         fillSelect(document.getElementById(id), locs, 'Select location');
       });
       syncLinePlantDropdowns();
       syncEmpPlantDropdown();
+      syncOperatorPlantDropdown();
       renderCurrentStructure();
     }
     function renderCurrentStructure() {
@@ -1481,7 +2250,149 @@
       const plants = Object.keys(plantMap).sort();
       fillSelect(document.getElementById('empPickPlant'), plants, 'Select plant');
     }
-    function refreshSettingsPreview() {}
+    function syncOperatorPlantDropdown() {
+      const cfg = APP_STATE.config || {};
+      const locEl = document.getElementById('opPickLocation');
+      if (!locEl) return;
+      const loc = locEl.value;
+      const plantMap = getPlantsForLocationLocal(cfg, loc, currentData);
+      const plants = Object.keys(plantMap).sort();
+      fillSelect(document.getElementById('opPickPlant'), plants, 'Select plant');
+      renderPlantOperatorsBox();
+    }
+    function getMergedOperatorsForPlant(loc, plant) {
+      const cfg = APP_STATE.config || {};
+      const configured = (cfg.operatorsByPlant && cfg.operatorsByPlant[loc] && cfg.operatorsByPlant[loc][plant]) || [];
+      const fromDataCfg = (cfg.operatorsFromData && cfg.operatorsFromData[loc] && cfg.operatorsFromData[loc][plant]) || [];
+      const fromLive = new Set();
+      (currentData || []).forEach((r) => {
+        if (canonicalLocationName(r.location || '') === canonicalLocationName(loc) &&
+          canonicalPlantName(r.plant || '').toLowerCase() === canonicalPlantName(plant).toLowerCase()) {
+          const op = normalizeOperatorName(r.operatorName || '', r.plant, r.location);
+          if (op && op.toLowerCase() !== 'unknown' && op !== '-') fromLive.add(op);
+        }
+      });
+      return {
+        configured: configured.slice(),
+        discovered: Array.from(new Set([...fromDataCfg, ...Array.from(fromLive)])).sort()
+      };
+    }
+    function renderPlantOperatorsBox() {
+      const box = document.getElementById('plantOperatorsBox');
+      if (!box) return;
+      const loc = document.getElementById('opPickLocation')?.value || '';
+      const plant = document.getElementById('opPickPlant')?.value || '';
+      const cfg = APP_STATE.config || {};
+      if (loc && plant) {
+        const info = getMergedOperatorsForPlant(loc, plant);
+        const cfgChips = info.configured.length
+          ? info.configured.map((op) => `<span style="display:inline-flex;align-items:center;gap:4px;background:#e0e7ff;color:#1e3a8a;padding:3px 8px;border-radius:999px;margin:2px;font-weight:600;">${escapeHtmlLocal(op)} <button type="button" onclick="removePlantOperator('${escapeHtmlLocal(loc).replace(/'/g, "\\'")}','${escapeHtmlLocal(plant).replace(/'/g, "\\'")}','${escapeHtmlLocal(op).replace(/'/g, "\\'")}')" style="border:none;background:transparent;color:#1e3a8a;cursor:pointer;font-weight:900;line-height:1;">×</button></span>`).join('')
+          : '<span class="muted">None saved in Settings yet.</span>';
+        const dataOnly = info.discovered.filter((op) => !info.configured.some((c) => c.toLowerCase() === op.toLowerCase()));
+        const dataChips = dataOnly.length
+          ? dataOnly.map((op) => `<span style="display:inline-block;background:#f1f5f9;color:#334155;padding:3px 8px;border-radius:999px;margin:2px;">${escapeHtmlLocal(op)}</span>`).join('')
+          : '<span class="muted">No extra operators in data.</span>';
+        box.innerHTML = `
+          <div><b>${escapeHtmlLocal(plant)} (${escapeHtmlLocal(loc)}) — Saved in Settings:</b></div>
+          <div style="margin:4px 0 8px">${cfgChips}</div>
+          <div><b>Auto-discovered from Leakage Data:</b></div>
+          <div style="margin-top:4px">${dataChips}</div>
+        `;
+        return;
+      }
+      const allMap = cfg.operatorsByPlant || {};
+      const lines = [];
+      Object.keys(allMap).sort().forEach((l) => {
+        const pMap = allMap[l] || {};
+        Object.keys(pMap).sort().forEach((p) => {
+          const ops = pMap[p] || [];
+          if (ops.length) lines.push(`<div><b>${escapeHtmlLocal(p)} (${escapeHtmlLocal(l)}):</b> ${ops.map(escapeHtmlLocal).join(', ')}</div>`);
+        });
+      });
+      box.innerHTML = lines.length ? lines.join('') : '<span class="muted">Select a Location and Plant to manage operators, or click "Import from Leakage Data".</span>';
+    }
+    function addPlantOperators() {
+      const loc = String(document.getElementById('opPickLocation')?.value || '').trim();
+      const plant = String(document.getElementById('opPickPlant')?.value || '').trim();
+      const raw = String(document.getElementById('opInputName')?.value || '').trim();
+      if (!loc || !plant || !raw) {
+        showNotice('Select Location, Plant, and enter operator name(s).', 'error');
+        return;
+      }
+      const names = raw.split(',').map((s) => normalizeOperatorName(s, plant, loc)).filter(Boolean);
+      if (!names.length) return;
+      APP_STATE.config = APP_STATE.config || {};
+      APP_STATE.config.operatorsByPlant = APP_STATE.config.operatorsByPlant || {};
+      APP_STATE.config.operatorsByPlant[loc] = APP_STATE.config.operatorsByPlant[loc] || {};
+      const list = APP_STATE.config.operatorsByPlant[loc][plant] || [];
+      names.forEach((n) => {
+        if (!list.some((x) => x.toLowerCase() === n.toLowerCase())) list.push(n);
+      });
+      list.sort((a, b) => a.localeCompare(b));
+      APP_STATE.config.operatorsByPlant[loc][plant] = list;
+      document.getElementById('opInputName').value = '';
+      renderPlantOperatorsBox();
+      showNotice(`Added ${names.length} operator(s) for ${plant} (${loc}).`, 'success');
+      queueAutoSyncSettings('add_plant_operators');
+    }
+    function removePlantOperator(loc, plant, opName) {
+      const list = APP_STATE.config?.operatorsByPlant?.[loc]?.[plant];
+      if (!Array.isArray(list)) return;
+      APP_STATE.config.operatorsByPlant[loc][plant] = list.filter((x) => x !== opName);
+      renderPlantOperatorsBox();
+      queueAutoSyncSettings('remove_plant_operator');
+    }
+    function importOperatorsFromData() {
+      APP_STATE.config = APP_STATE.config || {};
+      APP_STATE.config.operatorsByPlant = APP_STATE.config.operatorsByPlant || {};
+      let addedCount = 0;
+      const cfgLocs = APP_STATE.config.locations || {};
+      const resolveLocKey = (rawLoc) => {
+        const norm = canonicalLocationName(rawLoc || '');
+        return Object.keys(cfgLocs).find((k) => canonicalLocationName(k) === norm) || String(rawLoc || '').trim() || 'Pune';
+      };
+      (currentData || []).forEach((r) => {
+        const loc = resolveLocKey(r.location || 'Pune');
+        const plant = canonicalPlantName(r.plant || '');
+        const op = normalizeOperatorName(r.operatorName || '', plant, loc);
+        if (!plant || !op || op.toLowerCase() === 'unknown' || op === '-') return;
+        APP_STATE.config.operatorsByPlant[loc] = APP_STATE.config.operatorsByPlant[loc] || {};
+        const arr = APP_STATE.config.operatorsByPlant[loc][plant] || [];
+        if (!arr.some((x) => x.toLowerCase() === op.toLowerCase())) {
+          arr.push(op);
+          addedCount++;
+        }
+        arr.sort((a, b) => a.localeCompare(b));
+        APP_STATE.config.operatorsByPlant[loc][plant] = arr;
+      });
+      const fromDataCfg = APP_STATE.config.operatorsFromData || {};
+      Object.keys(fromDataCfg).forEach((rawLoc) => {
+        const loc = resolveLocKey(rawLoc);
+        Object.keys(fromDataCfg[rawLoc] || {}).forEach((rawPlant) => {
+          const plant = canonicalPlantName(rawPlant);
+          (fromDataCfg[rawLoc][rawPlant] || []).forEach((rawOp) => {
+            const op = normalizeOperatorName(rawOp, plant, loc);
+            if (!plant || !op || op.toLowerCase() === 'unknown' || op === '-') return;
+            APP_STATE.config.operatorsByPlant[loc] = APP_STATE.config.operatorsByPlant[loc] || {};
+            const arr = APP_STATE.config.operatorsByPlant[loc][plant] || [];
+            if (!arr.some((x) => x.toLowerCase() === op.toLowerCase())) {
+              arr.push(op);
+              addedCount++;
+            }
+            arr.sort((a, b) => a.localeCompare(b));
+            APP_STATE.config.operatorsByPlant[loc][plant] = arr;
+          });
+        });
+      });
+      renderPlantOperatorsBox();
+      if (addedCount > 0) {
+        showNotice(`Imported ${addedCount} operator(s) into Settings.`, 'success');
+        queueAutoSyncSettings('import_operators_from_data');
+      } else {
+        showNotice('All operators from data are already in Settings.', 'info');
+      }
+    }
+    function refreshSettingsPreview() { }
     function addNewLocation() {
       const name = String(document.getElementById('newLocationName').value || '').trim();
       if (!name) return;
@@ -1674,7 +2585,7 @@
       if (emailInput) {
         emailInput.disabled = false;
         emailInput.focus();
-        try { emailInput.setSelectionRange(0, (emailInput.value || '').length); } catch {}
+        try { emailInput.setSelectionRange(0, (emailInput.value || '').length); } catch { }
       }
       if (sendBtn) {
         sendBtn.disabled = false;
@@ -1774,7 +2685,7 @@
       }
       profile.allowedLocations = toScopeList(profile.allowedLocations);
       profile.allowedPlants = toScopeList(profile.allowedPlants);
-      APP_STATE.user = { uid:user.uid || user.email, email:user.email };
+      APP_STATE.user = { uid: user.uid || user.email, email: user.email };
       APP_STATE.profile = profile;
       // Reset stale dashboard data so previous broad scope never flashes.
       currentData = [];
@@ -1887,7 +2798,7 @@
 
       ensureFiltersState();
       sel.value = APP_STATE.uiFilters.location || '';
-      sel.onchange = function() {
+      sel.onchange = function () {
         ensureFiltersState();
         APP_STATE.uiFilters.location = sel.value || '';
         APP_STATE.uiFilters.plant = '';
@@ -2064,11 +2975,11 @@
         const locs = getLocationNames(cfg).filter((l) => canViewLocation(l));
         locSel.innerHTML = '';
         const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Locations'; locSel.appendChild(ph);
-        locs.forEach((l) => { const o=document.createElement('option'); o.value=l; o.textContent=l; locSel.appendChild(o); });
+        locs.forEach((l) => { const o = document.createElement('option'); o.value = l; o.textContent = l; locSel.appendChild(o); });
         locSel.value = f.location || '';
       }
 
-      const selectedLocKey = (function(){
+      const selectedLocKey = (function () {
         const locRaw = f.location || '';
         if (!locRaw) return '';
         const norm = canonicalLocationName(locRaw);
@@ -2081,14 +2992,14 @@
       if (plantSel) {
         plantSel.innerHTML = '';
         const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Plants'; plantSel.appendChild(ph);
-        plants.forEach((p) => { const o=document.createElement('option'); o.value=p; o.textContent=p; plantSel.appendChild(o); });
+        plants.forEach((p) => { const o = document.createElement('option'); o.value = p; o.textContent = p; plantSel.appendChild(o); });
         plantSel.value = f.plant || '';
       }
 
       let products = [];
       const scopedCatalog = {};
       if (cfg.productCatalog) Object.assign(scopedCatalog, cfg.productCatalog);
-      
+
       if (cfg.productCatalogByLocation) {
         Object.keys(cfg.productCatalogByLocation).forEach(loc => {
           Object.assign(scopedCatalog, cfg.productCatalogByLocation[loc]);
@@ -2096,15 +3007,15 @@
       }
       const dataProducts = new Set(Object.keys(scopedCatalog));
       (currentData || []).forEach(r => {
-         const p = String(r.type || r.productName || '').trim();
-         if (p) dataProducts.add(p);
+        const p = String(r.type || r.productName || '').trim();
+        if (p) dataProducts.add(p);
       });
       products = Array.from(dataProducts).sort();
 
       if (prodSel) {
         prodSel.innerHTML = '';
         const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Products'; prodSel.appendChild(ph);
-        products.forEach((p) => { const o=document.createElement('option'); o.value=p; o.textContent=p; prodSel.appendChild(o); });
+        products.forEach((p) => { const o = document.createElement('option'); o.value = p; o.textContent = p; prodSel.appendChild(o); });
         prodSel.value = f.product || '';
       }
 
@@ -2114,11 +3025,11 @@
       } else if (f.product) {
         const prodLines = new Set();
         (currentData || []).forEach(r => {
-           const p = String(r.type || r.productName || '').trim();
-           if (p === f.product) {
-             const l = String(r.line || r.productionLine || '').trim();
-             if (l) prodLines.add(l);
-           }
+          const p = String(r.type || r.productName || '').trim();
+          if (p === f.product) {
+            const l = String(r.line || r.productionLine || '').trim();
+            if (l) prodLines.add(l);
+          }
         });
         lines = Array.from(prodLines).sort();
       } else if (selectedLocKey && f.plant) {
@@ -2129,15 +3040,15 @@
       } else {
         const allLines = new Set();
         getFilteredData().forEach(r => {
-           const l = String(r.line || r.productionLine || '').trim();
-           if (l) allLines.add(l);
+          const l = String(r.line || r.productionLine || '').trim();
+          if (l) allLines.add(l);
         });
         lines = Array.from(allLines).sort();
       }
       if (lineSel) {
         lineSel.innerHTML = '';
         const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Lines'; lineSel.appendChild(ph);
-        lines.forEach((l) => { const o=document.createElement('option'); o.value=l; o.textContent=l; lineSel.appendChild(o); });
+        lines.forEach((l) => { const o = document.createElement('option'); o.value = l; o.textContent = l; lineSel.appendChild(o); });
         lineSel.value = f.line || '';
       }
 
@@ -2154,7 +3065,7 @@
       if (defectSel) {
         defectSel.innerHTML = '';
         const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Defects'; defectSel.appendChild(ph);
-        defects.forEach((d) => { const o=document.createElement('option'); o.value=d; o.textContent=d; defectSel.appendChild(o); });
+        defects.forEach((d) => { const o = document.createElement('option'); o.value = d; o.textContent = d; defectSel.appendChild(o); });
         defectSel.value = f.defectType || '';
       }
 
@@ -2169,14 +3080,14 @@
       const actions = Array.from(actSet).sort();
       if (sevSel) {
         sevSel.innerHTML = '';
-        const ph = document.createElement('option'); ph.value=''; ph.textContent='All Severities'; sevSel.appendChild(ph);
-        severities.forEach((s) => { const o=document.createElement('option'); o.value=s; o.textContent=s; sevSel.appendChild(o); });
+        const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Severities'; sevSel.appendChild(ph);
+        severities.forEach((s) => { const o = document.createElement('option'); o.value = s; o.textContent = s; sevSel.appendChild(o); });
         sevSel.value = f.severity || '';
       }
       if (actSel) {
         actSel.innerHTML = '';
-        const ph = document.createElement('option'); ph.value=''; ph.textContent='All Actions'; actSel.appendChild(ph);
-        actions.forEach((a) => { const o=document.createElement('option'); o.value=a; o.textContent=a; actSel.appendChild(o); });
+        const ph = document.createElement('option'); ph.value = ''; ph.textContent = 'All Actions'; actSel.appendChild(ph);
+        actions.forEach((a) => { const o = document.createElement('option'); o.value = a; o.textContent = a; actSel.appendChild(o); });
         actSel.value = f.action || '';
       }
 
@@ -2261,7 +3172,7 @@
       document.getElementById('accountMenu').classList.toggle('open');
     }
 
-async function protectedExportToExcel(type) {
+    async function protectedExportToExcel(type) {
       if (isAuthenticated) {
         const ok = await openPinModal('Excel Export');
         if (!ok) return;
@@ -2755,7 +3666,7 @@ async function protectedExportToExcel(type) {
         if (database) {
           try {
             await database.ref('appConfig/monthlyReportSettings').set(APP_STATE.config.monthlyReportSettings);
-          } catch (_) {}
+          } catch (_) { }
         }
         if (showNoticeMsg) {
           const trigNote = (res && res.trigger && res.trigger.ok)
@@ -2793,6 +3704,7 @@ async function protectedExportToExcel(type) {
       const shiftCounts = {};
       const unitCounts = {};
       const jointCounts = {};
+      const operatorCounts = {};
 
       records.forEach(r => {
         const qty = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
@@ -2823,6 +3735,9 @@ async function protectedExportToExcel(type) {
         if (joint) {
           jointCounts[joint] = (jointCounts[joint] || 0) + qty;
         }
+
+        const op = normalizeOperatorName(r.operatorName || '', r.plant, r.location) || 'Unknown';
+        operatorCounts[op] = (operatorCounts[op] || 0) + qty;
       });
 
       const sortedDefects = Object.keys(defectCounts).map(k => ({
@@ -2852,6 +3767,12 @@ async function protectedExportToExcel(type) {
         count: jointCounts[k]
       })).sort((a, b) => b.count - a.count).slice(0, 5);
 
+      const sortedOperators = Object.keys(operatorCounts).map(k => ({
+        name: k,
+        count: operatorCounts[k],
+        pct: totalLeaks > 0 ? Math.round((operatorCounts[k] / totalLeaks) * 100) : 0
+      })).sort((a, b) => b.count - a.count);
+
       return {
         totalLeaks,
         criticalCount,
@@ -2864,7 +3785,8 @@ async function protectedExportToExcel(type) {
         sortedUnits,
         sortedLines,
         sortedShifts,
-        sortedJoints
+        sortedJoints,
+        sortedOperators
       };
     }
 
@@ -2876,214 +3798,55 @@ async function protectedExportToExcel(type) {
 
       if (totalLeaks === 0) {
         return `
-          <div style="background:#f0fdf4;border:1px solid #86efac;border-left:5px solid #22c55e;border-radius:10px;padding:22px 24px;margin-bottom:18px;">
-            <div style="display:inline-block;background:#22c55e;color:#ffffff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:10px;">
-              ZERO DEFECT STATUS / NO LEAKAGE DETECTED
-            </div>
-            <div style="font-size:16px;font-weight:800;color:#15803d;line-height:1.4;margin-bottom:8px;">
-              <span style="color:#16a34a;font-weight:900;margin-right:6px;">&#10003;</span> No leakage detected for this month.
-            </div>
-            <div style="font-size:13px;color:#166534;line-height:1.6;">
-              During the reporting month of <b>${escapeHtmlLocal(monthLabel)}</b>, <b>0 defect entries logged</b> for <b>${pName} (${lName})</b> (No leakage detected).
-            </div>
-            <div style="margin-top:14px;padding-top:12px;border-top:1px solid #bbf7d0;display:flex;gap:18px;font-size:12px;color:#15803d;">
-              <span><b>Plant:</b> ${pName}</span>
-              <span><b>Location:</b> ${lName}</span>
-              <span><b>Monthly Status:</b> No leakage detected (0 Leaks)</span>
-            </div>
+          <div style="background:#f0fdf4;border:1px solid #86efac;border-left:4px solid #22c55e;border-radius:8px;padding:10px 14px;margin-bottom:10px;">
+            <span style="display:inline-block;background:#22c55e;color:#ffffff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;text-transform:uppercase;margin-right:8px;">ZERO DEFECT</span>
+            <span style="font-size:12px;font-weight:700;color:#15803d;">${pName} (${lName}):</span>
+            <span style="font-size:12px;color:#166534;"> 0 leakage entries recorded during <b>${escapeHtmlLocal(monthLabel)}</b>.</span>
           </div>
         `;
       }
 
-      let defectRowsHtml = '';
-      metrics.sortedDefects.forEach((d, idx) => {
-        const barColor = idx === 0 ? '#4f46e5' : idx === 1 ? '#06b6d4' : '#64748b';
-        defectRowsHtml += `
-          <tr style="border-bottom:1px solid #f1f5f9;">
-            <td style="padding:10px 12px;color:#1e293b;font-weight:600;font-size:13px;">${escapeHtmlLocal(d.name)}</td>
-            <td style="padding:10px 12px;text-align:center;font-weight:700;color:#0f172a;font-size:13px;">${d.count}</td>
-            <td style="padding:10px 12px;width:140px;">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div style="flex:1;background:#e2e8f0;border-radius:999px;height:8px;overflow:hidden;">
-                  <div style="background:${barColor};width:${Math.min(100, d.pct)}%;height:8px;border-radius:999px;"></div>
-                </div>
-                <span style="font-size:11px;font-weight:700;color:#475569;width:32px;text-align:right;">${d.pct}%</span>
-              </div>
-            </td>
-          </tr>
-        `;
-      });
+      const miniRows = (items, maxItems, showPct) => {
+        const slice = (items || []).slice(0, maxItems || 6);
+        if (!slice.length) return '<tr><td colspan="2" style="padding:6px 8px;color:#64748b;font-size:11px;text-align:center;">No data</td></tr>';
+        return slice.map(it => {
+          const val = showPct ? `${it.count} <span style="color:#64748b;font-weight:500;">(${it.pct}%)</span>` : String(it.count);
+          return `<tr style="border-bottom:1px solid #f1f5f9;"><td style="padding:5px 8px;color:#1e293b;font-size:11px;">${escapeHtmlLocal(it.name)}</td><td style="padding:5px 8px;text-align:right;font-weight:700;color:#0f172a;font-size:11px;white-space:nowrap;">${val}</td></tr>`;
+        }).join('');
+      };
 
-      let unitRowsHtml = '';
-      metrics.sortedUnits.forEach((u, idx) => {
-        const barColor = idx === 0 ? '#10b981' : idx === 1 ? '#3b82f6' : '#8b5cf6';
-        unitRowsHtml += `
-          <tr style="border-bottom:1px solid #f1f5f9;">
-            <td style="padding:9px 12px;color:#1e293b;font-weight:600;font-size:13px;">${escapeHtmlLocal(u.name)}</td>
-            <td style="padding:9px 12px;text-align:center;font-weight:700;color:#0f172a;font-size:13px;">${u.count}</td>
-            <td style="padding:9px 12px;width:120px;">
-              <div style="display:flex;align-items:center;gap:6px;">
-                <div style="flex:1;background:#e2e8f0;border-radius:999px;height:7px;overflow:hidden;">
-                  <div style="background:${barColor};width:${Math.min(100, u.pct)}%;height:7px;border-radius:999px;"></div>
-                </div>
-                <span style="font-size:11px;font-weight:700;color:#475569;width:30px;text-align:right;">${u.pct}%</span>
-              </div>
-            </td>
+      const kpiStrip = `
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+          <tr>
+            <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#1d4ed8;font-weight:700;">TOTAL</div><div style="font-size:16px;font-weight:800;color:#1e3a8a;">${totalLeaks}</div></td>
+            <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#b91c1c;font-weight:700;">CRITICAL</div><div style="font-size:16px;font-weight:800;color:#991b1b;">${metrics.criticalCount}</div></td>
+            <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#c2410c;font-weight:700;">MAJOR</div><div style="font-size:16px;font-weight:800;color:#9a3412;">${metrics.majorCount}</div></td>
+            <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#15803d;font-weight:700;">MINOR</div><div style="font-size:16px;font-weight:800;color:#166534;">${metrics.minorCount}</div></td>
+            <td style="padding:7px 8px;text-align:center;border-right:1px solid #e2e8f0;"><div style="font-size:9px;color:#a16207;font-weight:700;">REWORK</div><div style="font-size:16px;font-weight:800;color:#854d0e;">${metrics.reworkCount}</div></td>
+            <td style="padding:7px 8px;text-align:center;"><div style="font-size:9px;color:#be185d;font-weight:700;">SCRAP</div><div style="font-size:16px;font-weight:800;color:#9d174d;">${metrics.scrapCount}</div></td>
           </tr>
-        `;
-      });
+        </table>
+      `;
 
-      let lineRowsHtml = '';
-      metrics.sortedLines.forEach(l => {
-        lineRowsHtml += `
-          <tr style="border-bottom:1px solid #f1f5f9;">
-            <td style="padding:9px 12px;color:#334155;font-weight:500;font-size:13px;">${escapeHtmlLocal(l.name)}</td>
-            <td style="padding:9px 12px;text-align:right;font-weight:700;color:#0f172a;font-size:13px;">${l.count}</td>
-          </tr>
-        `;
-      });
+      const compactBox = (title, rowsHtml) => `
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;margin-bottom:8px;">
+          <thead style="background:#f1f5f9;"><tr><th colspan="2" style="padding:5px 8px;text-align:left;font-size:10px;text-transform:uppercase;color:#334155;font-weight:800;">${title}</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
 
-      let shiftRowsHtml = '';
-      metrics.sortedShifts.forEach(s => {
-        shiftRowsHtml += `
-          <tr style="border-bottom:1px solid #f1f5f9;">
-            <td style="padding:9px 12px;color:#334155;font-weight:500;font-size:13px;">${escapeHtmlLocal(s.name)}</td>
-            <td style="padding:9px 12px;text-align:right;font-weight:700;color:#0f172a;font-size:13px;">${s.count}</td>
-          </tr>
-        `;
-      });
-
-      let jointRowsHtml = '';
-      if (metrics.sortedJoints.length > 0) {
-        metrics.sortedJoints.forEach(j => {
-          jointRowsHtml += `
-            <tr style="border-bottom:1px solid #f1f5f9;">
-              <td style="padding:8px 12px;color:#334155;font-weight:600;font-size:12px;">${escapeHtmlLocal(j.name)}</td>
-              <td style="padding:8px 12px;text-align:right;font-weight:700;color:#dc2626;font-size:12px;">${j.count}</td>
-            </tr>
-          `;
-        });
-      }
+      const shiftSummary = metrics.sortedShifts.map(s => `${escapeHtmlLocal(s.name)}: <b>${s.count}</b>`).join(' &nbsp;|&nbsp; ');
 
       return `
-        <!-- KPI Metric Cards Grid (6 cards) -->
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">
+        ${kpiStrip}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:6px;">
           <tr>
-            <td width="33.33%" style="padding:4px;">
-              <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 8px;text-align:center;">
-                <div style="font-size:11px;font-weight:700;color:#1d4ed8;text-transform:uppercase;">TOTAL LEAKS</div>
-                <div style="font-size:24px;font-weight:900;color:#1e3a8a;margin-top:2px;">${totalLeaks}</div>
-              </div>
-            </td>
-            <td width="33.33%" style="padding:4px;">
-              <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 8px;text-align:center;">
-                <div style="font-size:11px;font-weight:700;color:#b91c1c;text-transform:uppercase;">CRITICAL</div>
-                <div style="font-size:24px;font-weight:900;color:#991b1b;margin-top:2px;">${metrics.criticalCount}</div>
-              </div>
-            </td>
-            <td width="33.33%" style="padding:4px;">
-              <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px 8px;text-align:center;">
-                <div style="font-size:11px;font-weight:700;color:#c2410c;text-transform:uppercase;">MAJOR</div>
-                <div style="font-size:24px;font-weight:900;color:#9a3412;margin-top:2px;">${metrics.majorCount}</div>
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td width="33.33%" style="padding:4px;">
-              <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 8px;text-align:center;">
-                <div style="font-size:11px;font-weight:700;color:#15803d;text-transform:uppercase;">MINOR</div>
-                <div style="font-size:24px;font-weight:900;color:#166534;margin-top:2px;">${metrics.minorCount}</div>
-              </div>
-            </td>
-            <td width="33.33%" style="padding:4px;">
-              <div style="background:#fefce8;border:1px solid #fef08a;border-radius:10px;padding:12px 8px;text-align:center;">
-                <div style="font-size:11px;font-weight:700;color:#a16207;text-transform:uppercase;">REWORK</div>
-                <div style="font-size:24px;font-weight:900;color:#854d0e;margin-top:2px;">${metrics.reworkCount}</div>
-              </div>
-            </td>
-            <td width="33.33%" style="padding:4px;">
-              <div style="background:#fdf2f8;border:1px solid #fbcfe8;border-radius:10px;padding:12px 8px;text-align:center;">
-                <div style="font-size:11px;font-weight:700;color:#be185d;text-transform:uppercase;">SCRAP</div>
-                <div style="font-size:24px;font-weight:900;color:#9d174d;margin-top:2px;">${metrics.scrapCount}</div>
-              </div>
-            </td>
+            <td width="50%" valign="top" style="padding-right:5px;">${compactBox('Unit Breakdown', miniRows(metrics.sortedUnits, 6, true))}${compactBox('Line Breakdown', miniRows(metrics.sortedLines, 6, false))}</td>
+            <td width="50%" valign="top" style="padding-left:5px;">${compactBox('Defect Categories', miniRows(metrics.sortedDefects, 6, true))}${compactBox('Top Leakage Joints', miniRows(metrics.sortedJoints, 5, false))}</td>
           </tr>
         </table>
-
-        <!-- Unit Type & Defect Breakdown -->
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">
-          <tr>
-            <td width="50%" valign="top" style="padding-right:8px;">
-              <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Unit Type Breakdown</div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">
-                  <tr>
-                    <th style="padding:8px 10px;text-align:left;">Unit Type</th>
-                    <th style="padding:8px 6px;text-align:center;">Count</th>
-                    <th style="padding:8px 10px;text-align:left;">Share</th>
-                  </tr>
-                </thead>
-                <tbody>${unitRowsHtml || '<tr><td colspan="3" style="padding:10px;text-align:center;color:#64748b;">No unit data.</td></tr>'}</tbody>
-              </table>
-            </td>
-            <td width="50%" valign="top" style="padding-left:8px;">
-              <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Defect Categories</div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">
-                  <tr>
-                    <th style="padding:8px 10px;text-align:left;">Category</th>
-                    <th style="padding:8px 6px;text-align:center;">Count</th>
-                    <th style="padding:8px 10px;text-align:left;">Share</th>
-                  </tr>
-                </thead>
-                <tbody>${defectRowsHtml || '<tr><td colspan="3" style="padding:10px;text-align:center;color:#64748b;">No defect data.</td></tr>'}</tbody>
-              </table>
-            </td>
-          </tr>
-        </table>
-
-        <!-- Line Breakdown & Shift Tables -->
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
-          <tr>
-            <td width="50%" valign="top" style="padding-right:8px;">
-              <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Line Breakdown</div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">
-                  <tr>
-                    <th style="padding:8px 12px;text-align:left;">Line</th>
-                    <th style="padding:8px 12px;text-align:right;">Leaks</th>
-                  </tr>
-                </thead>
-                <tbody>${lineRowsHtml || '<tr><td colspan="2" style="padding:10px;text-align:center;color:#64748b;">No line records.</td></tr>'}</tbody>
-              </table>
-            </td>
-            <td width="50%" valign="top" style="padding-left:8px;">
-              <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Shift Distribution</div>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-                <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">
-                  <tr>
-                    <th style="padding:8px 12px;text-align:left;">Shift</th>
-                    <th style="padding:8px 12px;text-align:right;">Leaks</th>
-                  </tr>
-                </thead>
-                <tbody>${shiftRowsHtml || '<tr><td colspan="2" style="padding:10px;text-align:center;color:#64748b;">No shift records.</td></tr>'}</tbody>
-              </table>
-            </td>
-          </tr>
-        </table>
-        ${jointRowsHtml ? `
-        <div style="margin-bottom:18px;">
-          <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:8px;border-bottom:2px solid #e2e8f0;padding-bottom:5px;">Top Leakage Joints</div>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-            <thead style="background:#f8fafc;color:#475569;font-size:11px;text-transform:uppercase;font-weight:700;">
-              <tr>
-                <th style="padding:8px 12px;text-align:left;">Joint / Location</th>
-                <th style="padding:8px 12px;text-align:right;">Leak Frequency</th>
-              </tr>
-            </thead>
-            <tbody>${jointRowsHtml}</tbody>
-          </table>
-        </div>` : ''}
+        ${compactBox(`Operator-wise Leakage (${pName})`, miniRows(metrics.sortedOperators, 15, true))}
+        ${shiftSummary ? `<div style="font-size:11px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;"><b>Shift Distribution:</b> ${shiftSummary}</div>` : ''}
       `;
     }
 
@@ -3122,7 +3885,7 @@ async function protectedExportToExcel(type) {
       return plantsFound;
     }
 
-    function buildLocalMonthlyReportHtml(plantName, locationName, monthLabel, records, totalLeaks) {
+    function buildLocalMonthlyReportHtml(plantName, locationName, monthLabel, records, totalLeaks, targetYear, targetMonth) {
       const cfg = APP_STATE.config || {};
       const targetLoc = (locationName === 'All Locations' || locationName === '*') ? '' : locationName;
       const targetPlant = (plantName === 'All Plants' || plantName === '*') ? '' : plantName;
@@ -3148,10 +3911,31 @@ async function protectedExportToExcel(type) {
         }];
       }
 
+      // Build 6-month trend buckets from local currentData
+      const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const refY = targetYear || new Date().getFullYear();
+      const refM = targetMonth || (new Date().getMonth() + 1);
+      const sixMonthBuckets = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        let m = refM - offset;
+        let y = refY;
+        while (m <= 0) { m += 12; y -= 1; }
+        sixMonthBuckets.push({
+          year: y,
+          month: m,
+          label: `${shortMonths[m - 1]}'${String(y).slice(-2)}`,
+          isCurrentReportMonth: offset === 0,
+          startDate: new Date(y, m - 1, 1, 0, 0, 0, 0),
+          endDate: new Date(y, m, 0, 23, 59, 59, 999)
+        });
+      }
+
       let grandTotalLeaks = 0;
       let grandCritical = 0;
       let grandMajor = 0;
       let grandMinor = 0;
+      let grandRework = 0;
+      let grandScrap = 0;
 
       const groupMetricsList = groups.map(grp => {
         const met = computePlantMetricsLocal(grp.records || []);
@@ -3159,79 +3943,130 @@ async function protectedExportToExcel(type) {
         grandCritical += met.criticalCount;
         grandMajor += met.majorCount;
         grandMinor += met.minorCount;
+        grandRework += met.reworkCount;
+        grandScrap += met.scrapCount;
+        const counts = sixMonthBuckets.map(() => 0);
+        let sixTotal = 0;
+        (currentData || []).forEach(r => {
+          if (canonicalLocationName(r.location || '') !== canonicalLocationName(grp.location || '')) return;
+          if (canonicalPlantName(r.plant || '') !== canonicalPlantName(grp.plant || '')) return;
+          const ts = toDate(r.timestamp);
+          if (!ts) return;
+          const qty = Number(r.quantity) > 0 ? Number(r.quantity) : 1;
+          for (let i = 0; i < sixMonthBuckets.length; i++) {
+            if (ts >= sixMonthBuckets[i].startDate && ts <= sixMonthBuckets[i].endDate) {
+              counts[i] += qty;
+              sixTotal += qty;
+              break;
+            }
+          }
+        });
+        grp.sixMonthCounts = counts;
+        grp.sixMonthTotal = sixTotal;
         return { grp, metrics: met };
       });
 
       const isMulti = groups.length > 1;
       const now = new Date();
       const generatedDate = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' +
-        now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+        now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) + ' IST';
 
       const locDisplay = escapeHtmlLocal(locationName || 'Corporate');
       const plantDisplay = escapeHtmlLocal(isMulti ? groups.map(g => g.plant).join(', ') : (groups[0]?.plant || 'PGTL'));
 
-      const locBadge = `<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;color:#ffffff;margin-right:8px;margin-bottom:6px;"><b style="color:#93c5fd;">LOCATION:</b> ${locDisplay}</span>`;
-      const plantBadge = `<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;color:#ffffff;margin-right:8px;margin-bottom:6px;"><b style="color:#93c5fd;">${isMulti ? 'PLANTS (' + groups.length + '):' : 'PLANT:'}</b> ${plantDisplay}</span>`;
-      const periodBadge = `<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;color:#ffffff;margin-bottom:6px;"><b style="color:#93c5fd;">PERIOD:</b> ${escapeHtmlLocal(monthLabel)}</span>`;
+      const locBadge = `<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#ffffff;margin-right:6px;margin-bottom:4px;"><b style="color:#93c5fd;">LOCATION:</b> ${locDisplay}</span>`;
+      const plantBadge = `<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#ffffff;margin-right:6px;margin-bottom:4px;"><b style="color:#93c5fd;">${isMulti ? 'PLANTS (' + groups.length + '):' : 'PLANT:'}</b> ${plantDisplay}</span>`;
+      const periodBadge = `<span style="display:inline-block;background-color:#334155;border:1px solid #475569;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#ffffff;margin-bottom:4px;"><b style="color:#93c5fd;">PERIOD:</b> ${escapeHtmlLocal(monthLabel)}</span>`;
 
-      let multiPlantSummaryTable = '';
-      if (isMulti) {
-        const summaryRows = groupMetricsList.map(item => {
-          const pName = escapeHtmlLocal(item.grp.plant);
-          const lName = escapeHtmlLocal(item.grp.location);
-          const m = item.metrics;
-          const isClean = m.totalLeaks === 0;
-          const statusBadge = isClean
-            ? '<span style="display:inline-block;background:#dcfce7;color:#166534;font-weight:700;padding:3px 8px;border-radius:6px;font-size:11px;"><span style="color:#16a34a;font-weight:bold;margin-right:4px;">&#10003;</span>Zero Leakage</span>'
-            : `<span style="display:inline-block;background:#fee2e2;color:#991b1b;font-weight:700;padding:3px 8px;border-radius:6px;font-size:11px;">${m.totalLeaks} Leaks Logged</span>`;
-
-          return `
-            <tr style="border-bottom:1px solid #e2e8f0;">
-              <td style="padding:10px 12px;font-weight:700;color:#0f172a;">${pName}</td>
-              <td style="padding:10px 8px;color:#475569;">${lName}</td>
-              <td style="padding:10px 8px;text-align:center;font-weight:800;font-size:13px;color:${isClean ? '#166534' : '#1e3a8a'};">${m.totalLeaks}</td>
-              <td style="padding:10px 8px;text-align:center;font-weight:700;color:#991b1b;">${m.criticalCount}</td>
-              <td style="padding:10px 8px;text-align:center;font-weight:700;color:#9a3412;">${m.majorCount}</td>
-              <td style="padding:10px 8px;text-align:center;font-weight:700;color:#166534;">${m.minorCount}</td>
-              <td style="padding:10px 12px;">${statusBadge}</td>
-            </tr>
-          `;
-        }).join('');
-
-        multiPlantSummaryTable = `
-          <!-- Multi-Plant Executive Overview Table -->
-          <div style="margin-bottom:26px;">
-            <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:10px;border-bottom:2px solid #3b82f6;padding-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
-              <span>Executive Multi-Plant Performance Comparison</span>
-              <span style="font-size:12px;font-weight:700;color:#3b82f6;">${groups.length} Plants Monitored</span>
-            </div>
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;font-size:12px;width:100%;">
-              <thead style="background:#1e293b;color:#ffffff;text-transform:uppercase;font-size:11px;">
-                <tr>
-                  <th style="padding:10px 12px;text-align:left;">Plant Name</th>
-                  <th style="padding:10px 8px;text-align:left;">Location</th>
-                  <th style="padding:10px 8px;text-align:center;">Total Leaks</th>
-                  <th style="padding:10px 8px;text-align:center;">Critical</th>
-                  <th style="padding:10px 8px;text-align:center;">Major</th>
-                  <th style="padding:10px 8px;text-align:center;">Minor</th>
-                  <th style="padding:10px 12px;text-align:left;">Monthly Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${summaryRows}
-                <tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8;">
-                  <td style="padding:10px 12px;color:#0f172a;" colspan="2">TOTAL (ALL PLANTS CONSOLIDATED)</td>
-                  <td style="padding:10px 8px;text-align:center;font-size:13px;color:#1e3a8a;">${grandTotalLeaks}</td>
-                  <td style="padding:10px 8px;text-align:center;color:#991b1b;">${grandCritical}</td>
-                  <td style="padding:10px 8px;text-align:center;color:#9a3412;">${grandMajor}</td>
-                  <td style="padding:10px 8px;text-align:center;color:#166534;">${grandMinor}</td>
-                  <td style="padding:10px 12px;color:#334155;font-size:11px;">${grandTotalLeaks === 0 ? 'All Plants 100% Leak-Free' : grandTotalLeaks + ' Total Leaks'}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+      const summaryRows = groupMetricsList.map(item => {
+        const pName = escapeHtmlLocal(item.grp.plant);
+        const lName = escapeHtmlLocal(item.grp.location);
+        const m = item.metrics;
+        const isClean = m.totalLeaks === 0;
+        const statusBadge = isClean
+          ? '<span style="display:inline-block;background:#dcfce7;color:#166534;font-weight:700;padding:2px 7px;border-radius:4px;font-size:10px;">&#10003; Zero</span>'
+          : `<span style="display:inline-block;background:#fee2e2;color:#991b1b;font-weight:700;padding:2px 7px;border-radius:4px;font-size:10px;">${m.totalLeaks} Leaks</span>`;
+        return `
+          <tr style="border-bottom:1px solid #e2e8f0;">
+            <td style="padding:7px 8px;font-weight:700;color:#0f172a;">${pName}</td>
+            <td style="padding:7px 6px;color:#475569;">${lName}</td>
+            <td style="padding:7px 6px;text-align:center;font-weight:800;color:${isClean ? '#166534' : '#1e3a8a'};">${m.totalLeaks}</td>
+            <td style="padding:7px 6px;text-align:center;font-weight:700;color:#991b1b;">${m.criticalCount}</td>
+            <td style="padding:7px 6px;text-align:center;font-weight:700;color:#9a3412;">${m.majorCount}</td>
+            <td style="padding:7px 6px;text-align:center;font-weight:700;color:#166534;">${m.minorCount}</td>
+            <td style="padding:7px 6px;text-align:center;font-weight:700;color:#854d0e;">${m.reworkCount}</td>
+            <td style="padding:7px 6px;text-align:center;font-weight:700;color:#9d174d;">${m.scrapCount}</td>
+            <td style="padding:7px 8px;">${statusBadge}</td>
+          </tr>
         `;
-      }
+      }).join('');
+
+      const multiPlantSummaryTable = `
+        <div style="margin-bottom:16px;">
+          <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.4px;">${isMulti ? `Consolidated Plant Summary (${groups.length} Plants)` : 'Plant Monthly Summary'}</div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;font-size:11px;">
+            <thead style="background:#1e293b;color:#ffffff;text-transform:uppercase;font-size:10px;">
+              <tr>
+                <th style="padding:7px 8px;text-align:left;">Plant</th>
+                <th style="padding:7px 6px;text-align:left;">Location</th>
+                <th style="padding:7px 6px;text-align:center;">Total</th>
+                <th style="padding:7px 6px;text-align:center;">Crit</th>
+                <th style="padding:7px 6px;text-align:center;">Maj</th>
+                <th style="padding:7px 6px;text-align:center;">Min</th>
+                <th style="padding:7px 6px;text-align:center;">Rework</th>
+                <th style="padding:7px 6px;text-align:center;">Scrap</th>
+                <th style="padding:7px 8px;text-align:left;">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${summaryRows}
+              ${isMulti ? `
+              <tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8;">
+                <td style="padding:7px 8px;color:#0f172a;" colspan="2">TOTAL</td>
+                <td style="padding:7px 6px;text-align:center;color:#1e3a8a;">${grandTotalLeaks}</td>
+                <td style="padding:7px 6px;text-align:center;color:#991b1b;">${grandCritical}</td>
+                <td style="padding:7px 6px;text-align:center;color:#9a3412;">${grandMajor}</td>
+                <td style="padding:7px 6px;text-align:center;color:#166534;">${grandMinor}</td>
+                <td style="padding:7px 6px;text-align:center;color:#854d0e;">${grandRework}</td>
+                <td style="padding:7px 6px;text-align:center;color:#9d174d;">${grandScrap}</td>
+                <td style="padding:7px 8px;color:#334155;">${grandTotalLeaks === 0 ? 'All Leak-Free' : grandTotalLeaks + ' Total'}</td>
+              </tr>` : ''}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      const colTotals = [0, 0, 0, 0, 0, 0];
+      let grand6MTotal = 0;
+      const trendRows = groups.map(grp => {
+        const counts = grp.sixMonthCounts || [0, 0, 0, 0, 0, 0];
+        grand6MTotal += grp.sixMonthTotal || 0;
+        counts.forEach((c, idx) => { colTotals[idx] += c; });
+        const cells = counts.map((c, idx) => {
+          const bg = idx === 5 ? 'background:#eff6ff;font-weight:800;color:#1e3a8a;' : 'color:#334155;font-weight:600;';
+          return `<td style="padding:7px 6px;text-align:center;${bg}">${c}</td>`;
+        }).join('');
+        return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:7px 8px;font-weight:700;color:#0f172a;">${escapeHtmlLocal(grp.plant)} <span style="color:#64748b;font-weight:500;">(${escapeHtmlLocal(grp.location)})</span></td>${cells}<td style="padding:7px 8px;text-align:center;font-weight:800;color:#0f172a;background:#f8fafc;">${grp.sixMonthTotal || 0}</td></tr>`;
+      }).join('');
+
+      const sixMonthTableHtml = `
+        <div style="margin-bottom:16px;">
+          <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.4px;">Last 6 Months Leakage Trend <span style="font-size:10px;font-weight:600;color:#64748b;text-transform:none;">(* = Current Report Month)</span></div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;font-size:11px;">
+            <thead style="background:#0f172a;color:#ffffff;font-size:10px;">
+              <tr>
+                <th style="padding:7px 8px;text-align:left;">Plant (Location)</th>
+                ${sixMonthBuckets.map(b => `<th style="padding:7px 6px;text-align:center;">${escapeHtmlLocal(b.label + (b.isCurrentReportMonth ? '*' : ''))}</th>`).join('')}
+                <th style="padding:7px 8px;text-align:center;">6M Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${trendRows}
+              ${isMulti ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8;"><td style="padding:7px 8px;color:#0f172a;">TOTAL</td>${colTotals.map(c => `<td style="padding:7px 6px;text-align:center;color:#1e3a8a;">${c}</td>`).join('')}<td style="padding:7px 8px;text-align:center;color:#0f172a;">${grand6MTotal}</td></tr>` : ''}
+            </tbody>
+          </table>
+        </div>
+      `;
 
       const plantSectionsHtml = groups.map(grp => {
         const pName = escapeHtmlLocal(grp.plant);
@@ -3239,11 +4074,11 @@ async function protectedExportToExcel(type) {
         const inner = buildSinglePlantSectionLocalHtml(grp.plant, grp.location, grp.records, monthLabel);
 
         if (isMulti) {
+          if (!grp.records || grp.records.length === 0) return inner;
           return `
-            <div style="margin-bottom:28px;border:1px solid #e2e8f0;border-radius:12px;padding:20px;background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
-              <div style="border-bottom:2px solid #3b82f6;padding-bottom:10px;margin-bottom:16px;">
-                <div style="font-size:11px;font-weight:900;color:#2563eb;text-transform:uppercase;letter-spacing:1px;">PLANT QUALITY PROFILE</div>
-                <h2 style="margin:2px 0 0 0;font-size:18px;font-weight:800;color:#0f172a;">${pName} <span style="font-size:13px;font-weight:600;color:#64748b;">(${lName})</span></h2>
+            <div style="margin-bottom:14px;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;background:#ffffff;">
+              <div style="border-bottom:2px solid #3b82f6;padding-bottom:6px;margin-bottom:10px;">
+                <span style="font-size:14px;font-weight:800;color:#0f172a;">${pName}</span> <span style="font-size:12px;font-weight:600;color:#64748b;">(${lName})</span>
               </div>
               ${inner}
             </div>
@@ -3256,63 +4091,43 @@ async function protectedExportToExcel(type) {
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:24px 0;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:16px 0;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" style="max-width:720px;background-color:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,0.06);border:1px solid #e2e8f0;" cellspacing="0" cellpadding="0">
-          
-          <!-- Header Banner -->
+        <table role="presentation" width="100%" style="max-width:720px;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;" cellspacing="0" cellpadding="0">
           <tr>
-            <td bgcolor="#1e293b" style="background-color:#1e293b !important;background:#1e293b;padding:28px 24px;text-align:left;color:#ffffff;border-bottom:3px solid #3b82f6;">
-              <div style="font-size:12px;font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#93c5fd;margin-bottom:6px;">PG GROUP</div>
-              <h1 style="margin:0 0 14px 0;font-size:22px;font-weight:800;color:#ffffff;line-height:1.3;">${isMulti ? 'Monthly AC Leakage Quality Report - Consolidated' : 'Monthly AC Leakage Quality Report'}</h1>
-              <div style="display:block;margin-top:10px;">
-                ${locBadge}
-                ${plantBadge}
-                ${periodBadge}
-              </div>
+            <td bgcolor="#1e293b" style="background-color:#1e293b !important;background:#1e293b;padding:20px 22px;text-align:left;color:#ffffff;border-bottom:3px solid #3b82f6;">
+              <div style="font-size:11px;font-weight:900;letter-spacing:1.8px;text-transform:uppercase;color:#93c5fd;margin-bottom:4px;">PG GROUP</div>
+              <h1 style="margin:0 0 10px 0;font-size:19px;font-weight:800;color:#ffffff;line-height:1.25;">${isMulti ? 'Monthly AC Leakage Report (Consolidated)' : 'Monthly AC Leakage Report'}</h1>
+              <div>${locBadge}${plantBadge}${periodBadge}</div>
             </td>
           </tr>
-          
-          <!-- Main Content Container -->
           <tr>
-            <td style="padding:24px;">
-              
-              <!-- Executive Summary Callout -->
-              <div style="background:#f8fafc;border-left:4px solid #3b82f6;padding:14px 18px;border-radius:0 8px 8px 0;margin-bottom:22px;">
-                <p style="margin:0;font-size:13px;color:#334155;line-height:1.6;">
+            <td style="padding:18px 20px;">
+              <div style="background:#f8fafc;border-left:4px solid #3b82f6;padding:10px 14px;border-radius:0 6px 6px 0;margin-bottom:14px;">
+                <p style="margin:0;font-size:12px;color:#334155;line-height:1.5;">
                   ${isMulti
-                    ? `Consolidated performance overview for <b>${plantDisplay}</b> (${locDisplay}) during <b>${escapeHtmlLocal(monthLabel)}</b>. Total of <b>${grandTotalLeaks}</b> leakage defect(s) logged across all ${groups.length} monitored plants.`
-                    : `Performance overview for <b>${plantDisplay} (${locDisplay})</b> during <b>${escapeHtmlLocal(monthLabel)}</b>. Total of <b>${grandTotalLeaks}</b> leakage defect(s) logged across all production lines and shifts.`
-                  }
+          ? `Consolidated report for <b>${plantDisplay}</b> (${locDisplay}) — <b>${escapeHtmlLocal(monthLabel)}</b>: <b>${grandTotalLeaks}</b> total leak(s) (Critical: ${grandCritical}, Major: ${grandMajor}, Minor: ${grandMinor}).`
+          : `Monthly report for <b>${plantDisplay} (${locDisplay})</b> — <b>${escapeHtmlLocal(monthLabel)}</b>: <b>${grandTotalLeaks}</b> total leak(s) (Critical: ${grandCritical}, Major: ${grandMajor}, Minor: ${grandMinor}).`
+        }
                 </p>
               </div>
-
               ${multiPlantSummaryTable}
+              ${sixMonthTableHtml}
               ${plantSectionsHtml}
-              
-              <!-- PROMINENT ATTACHMENT CALLOUT BANNER -->
-              <div style="margin-top:20px;padding:12px 18px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;color:#166534;font-size:12px;line-height:1.5;">
-                <div style="font-weight:800;font-size:12px;margin-bottom:3px;color:#15803d;letter-spacing:0.3px;">EXCEL DETAILED REPORT ATTACHED (.xls)</div>
-                <div>The complete defect dataset and executive summary workbook has been generated and attached to this email for your offline analysis and record keeping.</div>
+              <div style="margin-top:14px;padding:10px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;color:#166534;font-size:11px;line-height:1.45;">
+                <b>EXCEL REPORT ATTACHED (.xls):</b> Complete record-level defect sheet and summary workbook attached.
               </div>
-              
-              <!-- PROMINENT AUTO-GENERATED DISCLAIMER -->
-              <div style="margin-top:14px;padding:14px 18px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;color:#991b1b;font-size:12px;line-height:1.5;">
-                <div style="font-weight:800;font-size:12px;margin-bottom:4px;letter-spacing:0.5px;">[ AUTOMATED REPORT NOTICE ]</div>
-                <div>This is an <b>auto-generated report</b> produced by the <b>PG Group AC Leakage Monitoring System</b>. Please do not reply directly to this email. For any queries, discrepancies, or routing changes, please contact the Quality Team or IT Admin.</div>
+              <div style="margin-top:10px;padding:10px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;color:#991b1b;font-size:11px;line-height:1.45;">
+                <b>AUTOMATED NOTICE:</b> Auto-generated by PG Group AC Leakage Monitoring System. Please do not reply directly.
               </div>
-              
             </td>
           </tr>
-          
-          <!-- Footer -->
           <tr>
-            <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 24px;text-align:center;font-size:11px;color:#64748b;">
+            <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:12px 20px;text-align:center;font-size:11px;color:#64748b;">
               Generated on ${generatedDate} | AC Leakage Monitoring Portal | PG Group
             </td>
           </tr>
-          
         </table>
       </td>
     </tr>
@@ -3363,7 +4178,7 @@ async function protectedExportToExcel(type) {
         totalLeaks += Number(r.quantity) > 0 ? Number(r.quantity) : 1;
       });
 
-      const localHtml = buildLocalMonthlyReportHtml(plantDisplay, locationDisplay, monthLabel, relevant, totalLeaks);
+      const localHtml = buildLocalMonthlyReportHtml(plantDisplay, locationDisplay, monthLabel, relevant, totalLeaks, targetYear, targetMonth);
 
       const iframe = document.getElementById('emailPreviewIframe');
       const modal = document.getElementById('emailPreviewModal');
@@ -3433,7 +4248,7 @@ async function protectedExportToExcel(type) {
           if (Array.isArray(localLogs)) {
             logs = [...localLogs, ...logs];
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (!logs.length) {
@@ -3563,7 +4378,7 @@ async function protectedExportToExcel(type) {
         const logs = JSON.parse(localStorage.getItem('ac_leakage_email_logs') || '[]');
         logs.unshift(entry);
         localStorage.setItem('ac_leakage_email_logs', JSON.stringify(logs.slice(0, 50)));
-      } catch (e) {}
+      } catch (e) { }
     }
 
     async function installAppsScriptMonthlyTrigger() {
@@ -3686,19 +4501,19 @@ async function protectedExportToExcel(type) {
       const plantCtx = document.getElementById('plantChart').getContext('2d');
       dashboardCharts.plant = new Chart(plantCtx, {
         type: 'doughnut',
-        data: { 
-          labels: [], 
-          datasets:[{ 
-            data: [], 
-            backgroundColor: ['#B3B7F5','#BBA5D1','#F8C9FD','#A1D2FA','#F7B680','#FED7AA','#C7D2FE'] 
-          }] 
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: ['#B3B7F5', '#BBA5D1', '#F8C9FD', '#A1D2FA', '#F7B680', '#FED7AA', '#C7D2FE']
+          }]
         },
         options: {
-          responsive: true, 
-          maintainAspectRatio: false, 
+          responsive: true,
+          maintainAspectRatio: false,
           cutout: '58%',
           plugins: {
-            legend: { position:'bottom', labels: { font: { size: 11 } } },
+            legend: { position: 'bottom', labels: { font: { size: 11 } } },
             datalabels: {
               color: '#1e293b',
               font: { weight: '700', size: 11 },
@@ -3739,18 +4554,18 @@ async function protectedExportToExcel(type) {
       const defectCtx = document.getElementById('defectChart').getContext('2d');
       dashboardCharts.defect = new Chart(defectCtx, {
         type: 'pie',
-        data: { 
-          labels: [], 
-          datasets:[{ 
-            data: [], 
-            backgroundColor: ['#FFB5B5','#A7E6E2','#D4A5F5','#FFD0BD','#CCECE4','#FBEEB7','#C4B5FD'] 
-          }] 
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: ['#FFB5B5', '#A7E6E2', '#D4A5F5', '#FFD0BD', '#CCECE4', '#FBEEB7', '#C4B5FD']
+          }]
         },
         options: {
-          responsive: true, 
-          maintainAspectRatio: false, 
+          responsive: true,
+          maintainAspectRatio: false,
           plugins: {
-            legend: { position:'bottom', labels: { font: { size: 11 } } },
+            legend: { position: 'bottom', labels: { font: { size: 11 } } },
             datalabels: {
               color: '#1e293b',
               font: { weight: '700', size: 11 },
@@ -3791,19 +4606,19 @@ async function protectedExportToExcel(type) {
       const severityCtx = document.getElementById('severityChart').getContext('2d');
       dashboardCharts.severity = new Chart(severityCtx, {
         type: 'doughnut',
-        data: { 
-          labels: [], 
-          datasets:[{ 
-            data: [], 
-            backgroundColor: ['#FFB59A','#80A7C4','#8DB2CF','#B0C4DE'] 
-          }] 
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: ['#FFB59A', '#80A7C4', '#8DB2CF', '#B0C4DE']
+          }]
         },
         options: {
-          responsive: true, 
-          maintainAspectRatio: false, 
+          responsive: true,
+          maintainAspectRatio: false,
           cutout: '58%',
           plugins: {
-            legend: { position:'bottom', labels: { font: { size: 11 } } },
+            legend: { position: 'bottom', labels: { font: { size: 11 } } },
             datalabels: {
               color: '#1e293b',
               font: { weight: '700', size: 11 },
@@ -3844,18 +4659,18 @@ async function protectedExportToExcel(type) {
       const actionCtx = document.getElementById('actionChart').getContext('2d');
       dashboardCharts.action = new Chart(actionCtx, {
         type: 'pie',
-        data: { 
-          labels: [], 
-          datasets:[{ 
-            data: [], 
-            backgroundColor: ['#A6D7A8','#FFCC80','#FAA1A0','#90CAF9','#CE93D8'] 
-          }] 
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: ['#A6D7A8', '#FFCC80', '#FAA1A0', '#90CAF9', '#CE93D8']
+          }]
         },
         options: {
-          responsive: true, 
-          maintainAspectRatio: false, 
+          responsive: true,
+          maintainAspectRatio: false,
           plugins: {
-            legend: { position:'bottom', labels: { font: { size: 11 } } },
+            legend: { position: 'bottom', labels: { font: { size: 11 } } },
             datalabels: {
               color: '#1e293b',
               font: { weight: '700', size: 11 },
@@ -3902,8 +4717,8 @@ async function protectedExportToExcel(type) {
             {
               label: 'Frequency',
               data: [],
-    backgroundColor: '#A1D2FA',
-          borderColor: '#90CAF9',
+              backgroundColor: '#A1D2FA',
+              borderColor: '#90CAF9',
               borderWidth: 1,
               yAxisID: 'y',
               order: 2
@@ -3950,7 +4765,7 @@ async function protectedExportToExcel(type) {
                 maxTicksLimit: 5,
                 maxRotation: 0,
                 minRotation: 0,
-                callback: function(value) {
+                callback: function (value) {
                   return shortTickLabel_(this.getLabelForValue(value), 16);
                 }
               }
@@ -3962,7 +4777,7 @@ async function protectedExportToExcel(type) {
               grid: { drawOnChartArea: false },
               ticks: {
                 font: { size: 11 },
-                callback: function(v) { return v <= 100 ? `${v}%` : ''; }
+                callback: function (v) { return v <= 100 ? `${v}%` : ''; }
               },
               title: { display: true, text: 'Cumulative %', font: { size: 11 } }
             }
@@ -3980,7 +4795,7 @@ async function protectedExportToExcel(type) {
             {
               label: 'Frequency',
               data: [],
-backgroundColor: '#F7B680',
+              backgroundColor: '#F7B680',
               borderColor: '#DF9B86',
               borderWidth: 1,
               yAxisID: 'y',
@@ -4028,7 +4843,7 @@ backgroundColor: '#F7B680',
                 maxTicksLimit: 5,
                 maxRotation: 0,
                 minRotation: 0,
-                callback: function(value) {
+                callback: function (value) {
                   return shortTickLabel_(this.getLabelForValue(value), 16);
                 }
               }
@@ -4040,7 +4855,7 @@ backgroundColor: '#F7B680',
               grid: { drawOnChartArea: false },
               ticks: {
                 font: { size: 11 },
-                callback: function(v) { return v <= 100 ? `${v}%` : ''; }
+                callback: function (v) { return v <= 100 ? `${v}%` : ''; }
               },
               title: { display: true, text: 'Cumulative %', font: { size: 11 } }
             }
@@ -4052,27 +4867,27 @@ backgroundColor: '#F7B680',
       const sixMonthCtx = document.getElementById('sixMonthTrendChart').getContext('2d');
       dashboardCharts.sixMonth = new Chart(sixMonthCtx, {
         type: 'line',
-        data: { 
-          labels: [], 
-          datasets: [{ 
-            label: 'Leakages', 
-            data: [], 
-            borderColor:'#9C27B0', 
-            backgroundColor:'rgba(156,39,176,0.15)', 
-            tension:0.35,
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Leakages',
+            data: [],
+            borderColor: '#9C27B0',
+            backgroundColor: 'rgba(156,39,176,0.15)',
+            tension: 0.35,
             borderWidth: 3,
             pointBackgroundColor: '#9C27B0',
             pointBorderColor: '#fff',
             pointBorderWidth: 2,
             pointRadius: 5,
             fill: true
-          }] 
+          }]
         },
-        options: { 
-          responsive:true, 
-          maintainAspectRatio:false, 
-          plugins:{ 
-            legend:{ display:true, position:'top', labels: { font: { size: 12 } } },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true, position: 'top', labels: { font: { size: 12 } } },
             datalabels: {
               display: true,
               align: 'top',
@@ -4082,99 +4897,99 @@ backgroundColor: '#F7B680',
               formatter: (value) => value
             }
           },
-          scales:{ 
-            x:{ ticks:{ font: { size: 12 } }, grid: { display: false } },
-            y:{ beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
-          } 
+          scales: {
+            x: { ticks: { font: { size: 12 } }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
+          }
         }
       });
 
-// Top Contributors
-const topContribCtx = document.getElementById('topContributorsChart').getContext('2d');
-dashboardCharts.topContrib = new Chart(topContribCtx, {
-  type: 'bar',
-  data: { 
-    labels: [], 
-    datasets: [{ 
-      label: 'Count', 
-      data: [], 
-      backgroundColor: [
-        '#9EE7F0',
-        '#FFD6B0',
-        '#E6D9FF'
-      ],
-      borderColor: [
-        '#6FD0DD',
-        '#FFB673',
-        '#C6B6F2'
-      ],
-      borderWidth: 1
-    }] 
-  },
-  options: { 
-    responsive: true, 
-    maintainAspectRatio: false, 
-    indexAxis: 'y',
-    plugins: { 
-      legend: { display: false },
-      datalabels: { 
-        display: true,
-        anchor: 'end',
-        align: 'end',
-        color: '#444',
-        font: { 
-          family: 'Segoe UI, Roboto, Arial',
-          weight: '600',
-          size: 13 
+      // Top Contributors
+      const topContribCtx = document.getElementById('topContributorsChart').getContext('2d');
+      dashboardCharts.topContrib = new Chart(topContribCtx, {
+        type: 'bar',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Count',
+            data: [],
+            backgroundColor: [
+              '#9EE7F0',
+              '#FFD6B0',
+              '#E6D9FF'
+            ],
+            borderColor: [
+              '#6FD0DD',
+              '#FFB673',
+              '#C6B6F2'
+            ],
+            borderWidth: 1
+          }]
         },
-        formatter: (value) => value
-      }
-    },
-    scales: { 
-      x: { 
-        beginAtZero: true, 
-        ticks: { 
-          color: '#555',
-          font: { 
-            family: 'Segoe UI, Roboto, Arial',
-            size: 12 
-          } 
-        } 
-      },
-      y: { 
-        ticks: { 
-          color: '#333',
-          font: { 
-            family: 'Segoe UI, Roboto, Arial',
-            size: 13,
-            weight: '500'
-          } 
-        } 
-      }
-    } 
-  }
-});
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: 'y',
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              display: true,
+              anchor: 'end',
+              align: 'end',
+              color: '#444',
+              font: {
+                family: 'Segoe UI, Roboto, Arial',
+                weight: '600',
+                size: 13
+              },
+              formatter: (value) => value
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              ticks: {
+                color: '#555',
+                font: {
+                  family: 'Segoe UI, Roboto, Arial',
+                  size: 12
+                }
+              }
+            },
+            y: {
+              ticks: {
+                color: '#333',
+                font: {
+                  family: 'Segoe UI, Roboto, Arial',
+                  size: 13,
+                  weight: '500'
+                }
+              }
+            }
+          }
+        }
+      });
 
       // Production Line Comparison
       const lineCompCtx = document.getElementById('lineComparisonChart').getContext('2d');
       dashboardCharts.lineComp = new Chart(lineCompCtx, {
         type: 'bar',
-        data: { 
-          labels: [], 
-          datasets: [{ 
-            label: 'Leakages', 
-            data: [], 
-backgroundColor: '#ADB5E0',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Leakages',
+            data: [],
+            backgroundColor: '#ADB5E0',
             borderColor: '#9CA4D5',
             borderWidth: 1
-          }] 
+          }]
         },
-        options: { 
-          responsive:true, 
-          maintainAspectRatio:false, 
-          plugins:{ 
-            legend:{ display:false },
-            datalabels: { 
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
               display: true,
               anchor: 'end',
               align: 'top',
@@ -4182,10 +4997,10 @@ backgroundColor: '#ADB5E0',
               font: { weight: '700', size: 12 }
             }
           },
-          scales:{ 
-            x:{ ticks: { font: { size: 11 } } },
-            y:{ beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
-          } 
+          scales: {
+            x: { ticks: { font: { size: 11 } } },
+            y: { beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
+          }
         }
       });
 
@@ -4194,30 +5009,30 @@ backgroundColor: '#ADB5E0',
       dashboardCharts.plantMonth = new Chart(plantMonthCtx, {
         type: 'line',
         data: { labels: [], datasets: [] },
-        options: { 
-          responsive:true, 
-          maintainAspectRatio:false, 
-          plugins:{ 
-            legend:{ display:true, position:'top', labels: { font: { size: 11 } } },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true, position: 'top', labels: { font: { size: 11 } } },
             datalabels: {
-              display: function(context) {
+              display: function (context) {
                 const val = context.dataset.data[context.dataIndex];
                 return val > 0; // HIDE all zero values to eliminate stacking at bottom axis
               },
               align: 'top',
               anchor: 'end',
               offset: 2,
-              color: function(context) {
+              color: function (context) {
                 return context.dataset.borderColor;
               },
               font: { weight: '700', size: 11 },
               formatter: (value) => value
             }
           },
-          scales:{ 
-            x:{ ticks: { font: { size: 12 } }, grid: { display: false } },
-            y:{ beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
-          } 
+          scales: {
+            x: { ticks: { font: { size: 12 } }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
+          }
         }
       });
 
@@ -4225,27 +5040,27 @@ backgroundColor: '#ADB5E0',
       const trendCtx = document.getElementById('trendChart').getContext('2d');
       dashboardCharts.trend = new Chart(trendCtx, {
         type: 'line',
-        data: { 
-          labels: [], 
-          datasets: [{ 
-            label: 'Leakages', 
-            data: [], 
-            borderColor:'#667eea', 
-            backgroundColor:'rgba(102,126,234,0.15)', 
-            tension:0.35,
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Leakages',
+            data: [],
+            borderColor: '#667eea',
+            backgroundColor: 'rgba(102,126,234,0.15)',
+            tension: 0.35,
             borderWidth: 3,
             pointBackgroundColor: '#667eea',
             pointBorderColor: '#fff',
             pointBorderWidth: 2,
             pointRadius: 5,
             fill: true
-          }] 
+          }]
         },
-        options: { 
-          responsive:true, 
-          maintainAspectRatio:false, 
-          plugins:{ 
-            legend:{ display:true, position:'top', labels: { font: { size: 12 } } },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true, position: 'top', labels: { font: { size: 12 } } },
             datalabels: {
               display: true,
               align: 'top',
@@ -4255,17 +5070,17 @@ backgroundColor: '#ADB5E0',
               formatter: (value) => value
             }
           },
-          scales:{ 
-            x:{ ticks:{ font: { size: 12 } }, grid: { display: false } },
-            y:{ beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
-          } 
+          scales: {
+            x: { ticks: { font: { size: 12 } }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { font: { size: 12 } }, title: { display: true, text: 'Number of Leakages', font: { size: 12 } } }
+          }
         }
       });
     }
 
     function toDate(d) {
       if (!d) return null;
-      
+
       // Handle string timestamps
       if (typeof d === 'string') {
         const parsed = new Date(d);
@@ -4275,27 +5090,27 @@ backgroundColor: '#ADB5E0',
         }
         return null;
       }
-      
+
       // Handle Firebase Timestamp objects (with seconds and nanoseconds)
       if (d.seconds !== undefined) {
         return new Date(d.seconds * 1000);
       }
-      
+
       // Handle Firestore Timestamp objects (with _seconds)
       if (d._seconds !== undefined) {
         return new Date(d._seconds * 1000);
       }
-      
+
       // Handle numeric timestamps (milliseconds)
       if (typeof d === 'number') {
         return new Date(d);
       }
-      
+
       // Handle Date objects
       if (d instanceof Date) {
         return d;
       }
-      
+
       // Try to create Date from object
       try {
         return new Date(d);
@@ -4307,9 +5122,9 @@ backgroundColor: '#ADB5E0',
 
     function getLastNDates(n) {
       const arr = [];
-      for (let i = n-1; i >= 0; i--) {
+      for (let i = n - 1; i >= 0; i--) {
         const d = new Date();
-        d.setHours(0,0,0,0);
+        d.setHours(0, 0, 0, 0);
         d.setDate(d.getDate() - i);
         arr.push(d);
       }
@@ -4318,7 +5133,7 @@ backgroundColor: '#ADB5E0',
 
     function getLastNMonths(n) {
       const arr = [];
-      for (let i = n-1; i >= 0; i--) {
+      for (let i = n - 1; i >= 0; i--) {
         const d = new Date();
         d.setDate(1);
         d.setMonth(d.getMonth() - i);
@@ -4344,40 +5159,40 @@ backgroundColor: '#ADB5E0',
       updateReportsTable();
     }
 
-function updateStats() {
+    function updateStats() {
       const data = getFilteredData();
       const dataNoDate = getFilteredData(true);
       const anchor = getEffectiveAnchorDate();
       // Get current and last month labels in MM:YY format (based on filter date)
       const now = new Date();
       const currentMonthName = monthLabel(anchor);
-      
+
       const lastMonthDate = new Date(anchor);
       lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
       const lastMonthName = monthLabel(lastMonthDate);
-      
+
       // Update card labels dynamically - NO brackets
       document.getElementById('currentMonthTotalLabel').textContent = `${currentMonthName} Total`;
       document.getElementById('lastMonthTotalLabel').textContent = `${lastMonthName} Total`;
-      
+
       // Calculate Today's
-      const todayStart = new Date(); 
-      todayStart.setHours(0,0,0,0);
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
       const todayCount = sumQuantities(dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= todayStart;
       }));
-      
+
       // Calculate Last Working Day (yesterday) - PLANT WISE
       const yesterdayStart = new Date(todayStart);
       yesterdayStart.setDate(yesterdayStart.getDate() - 1);
       const yesterdayEnd = new Date(todayStart);
-      
+
       const yesterdayData = dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= yesterdayStart && ts < yesterdayEnd;
       });
-      
+
       const lastWorkingDayCount = sumQuantities(yesterdayData);
       const pairCounts = {};
       yesterdayData.forEach((d) => {
@@ -4548,33 +5363,33 @@ function updateStats() {
         }).join('');
         breakdownEl.innerHTML = html || '<div>No plants mapped</div>';
       }
-      
+
       // Calculate This Month
       const currentMonth = new Date(anchor);
       currentMonth.setDate(1);
-      currentMonth.setHours(0,0,0,0);
+      currentMonth.setHours(0, 0, 0, 0);
       const currentMonthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0, 23, 59, 59, 999);
       const thisMonthCount = sumQuantities(data.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= currentMonth && ts <= currentMonthEnd;
       }));
-      
+
       // Calculate Avg Daily
       const isCurrentCalendarMonth = (anchor.getFullYear() === now.getFullYear() && anchor.getMonth() === now.getMonth());
       const dayOfMonth = isCurrentCalendarMonth ? now.getDate() : currentMonthEnd.getDate();
       const avgDaily = dayOfMonth > 0 ? (thisMonthCount / dayOfMonth).toFixed(1) : 0;
-      
+
       // Calculate Last Month Total
       const lastMonth = new Date(currentMonth);
       lastMonth.setMonth(lastMonth.getMonth() - 1);
       const lastMonthEnd = new Date(currentMonth);
       lastMonthEnd.setDate(0);
-      lastMonthEnd.setHours(23,59,59,999);
+      lastMonthEnd.setHours(23, 59, 59, 999);
       const lastMonthCount = sumQuantities(dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= lastMonth && ts <= lastMonthEnd;
       }));
-      
+
       // Calculate M-o-M
       let momChange = 0;
       let momSymbol = '';
@@ -4582,7 +5397,7 @@ function updateStats() {
         momChange = (((thisMonthCount - lastMonthCount) / lastMonthCount) * 100).toFixed(1);
         momSymbol = momChange >= 0 ? '↑' : '↓';
       }
-      
+
       // Calculate Financial Year (April 1 to Till Date) dynamically
       const refDate = (anchor && anchor instanceof Date && !isNaN(anchor.getTime())) ? anchor : new Date();
       const refYear = refDate.getFullYear();
@@ -4590,12 +5405,12 @@ function updateStats() {
       const fyStartYear = refMonth >= 3 ? refYear : refYear - 1;
       const fyStartDate = new Date(fyStartYear, 3, 1, 0, 0, 0, 0); // April 1st 00:00:00
       const fyStartShortYear = String(fyStartYear).slice(-2);
-      
+
       const runningYearTotal = sumQuantities(dataNoDate.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= fyStartDate;
       }));
-      
+
       // Helper to render KPI value: show '-' and 'Not filled' when value is 0 (except M-o-M)
       function renderKpiValue(elementId, val) {
         const el = document.getElementById(elementId);
@@ -4654,7 +5469,7 @@ function updateStats() {
         const dayStart = new Date(day);
         const dayEnd = new Date(day);
         dayEnd.setDate(dayEnd.getDate() + 1);
-        
+
         return sumQuantities(data.filter(item => {
           const ts = toDate(item.timestamp);
           return ts && ts >= dayStart && ts < dayEnd;
@@ -4682,7 +5497,7 @@ function updateStats() {
         const p = canonicalPlantName(d.plant || '') || 'Unknown';
         counts[p] = (counts[p] || 0) + reportQuantity(d);
       });
-      
+
       const labels = Object.keys(counts).sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
       const values = labels.map(l => counts[l]);
 
@@ -4702,7 +5517,7 @@ function updateStats() {
         const defect = d.defectType || 'Unknown';
         counts[defect] = (counts[defect] || 0) + reportQuantity(d);
       });
-      
+
       const labels = Object.keys(counts);
       const values = labels.map(l => counts[l]);
 
@@ -4722,7 +5537,7 @@ function updateStats() {
         const shift = d.shift || 'Unknown';
         counts[shift] = (counts[shift] || 0) + reportQuantity(d);
       });
-      
+
       const labels = Object.keys(counts);
       const values = labels.map(l => counts[l]);
 
@@ -4742,7 +5557,7 @@ function updateStats() {
         const action = d.action || 'Unknown';
         counts[action] = (counts[action] || 0) + reportQuantity(d);
       });
-      
+
       const labels = Object.keys(counts);
       const values = labels.map(l => counts[l]);
 
@@ -4758,20 +5573,20 @@ function updateStats() {
         const j = d.joint || 'Unknown';
         counts[j] = (counts[j] || 0) + reportQuantity(d);
       });
-      
+
       const sorted = Object.entries(counts)
-        .sort((a,b) => b[1] - a[1])
+        .sort((a, b) => b[1] - a[1])
         .slice(0, 5);
-      
+
       const total = sorted.reduce((sum, item) => sum + item[1], 0);
       let cumulative = 0;
       const cumulativePercentages = sorted.map(([label, value]) => {
         cumulative += value;
         return (cumulative / total * 100).toFixed(1);
       });
-      
-      return { 
-        labels: sorted.map(x => x[0]), 
+
+      return {
+        labels: sorted.map(x => x[0]),
         values: sorted.map(x => x[1]),
         cumulative: cumulativePercentages.map(x => parseFloat(x))
       };
@@ -4784,34 +5599,34 @@ function updateStats() {
       const oduTitleEl = document.getElementById('oduJointTitle');
       if (iduTitleEl) iduTitleEl.textContent = `🔩 Indoor Joint Pareto (${periodLabel})`;
       if (oduTitleEl) oduTitleEl.textContent = `🔩 Outdoor Joint Pareto (${periodLabel})`;
-      
+
       const aggregatePeriodData = (unitType) => {
         const counts = {};
-        
+
         const filtered = data.filter(d => {
           const type = d.type || d.unit || d.unitType || d.location || '';
           if (unitType === 'IDU') {
-            return type === 'IDU' || type === 'Indoor' || type === 'indoor' || 
-                   type === 'idu' || type.includes('Indoor') || type.includes('IDU');
+            return type === 'IDU' || type === 'Indoor' || type === 'indoor' ||
+              type === 'idu' || type.includes('Indoor') || type.includes('IDU');
           } else {
-            return type === 'ODU' || type === 'Outdoor' || type === 'outdoor' || 
-                   type === 'odu' || type.includes('Outdoor') || type.includes('ODU');
+            return type === 'ODU' || type === 'Outdoor' || type === 'outdoor' ||
+              type === 'odu' || type.includes('Outdoor') || type.includes('ODU');
           }
         });
-        
+
         filtered.forEach(d => {
-          const joint = d.joint || d.jointNo || d.joint_no || d.jointNumber || 
-                        d.location || d.area || d.position || 'Unknown';
+          const joint = d.joint || d.jointNo || d.joint_no || d.jointNumber ||
+            d.location || d.area || d.position || 'Unknown';
           counts[joint] = (counts[joint] || 0) + reportQuantity(d);
         });
-        
+
         const sorted = Object.entries(counts)
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5);
-        
+
         const labels = sorted.map(x => x[0]);
         const values = sorted.map(x => x[1]);
-        
+
         let cumulative = [];
         const total = values.reduce((a, b) => a + b, 0);
         let sum = 0;
@@ -4819,24 +5634,24 @@ function updateStats() {
           sum += v;
           cumulative.push(total > 0 ? (sum / total * 100) : 0);
         });
-        
+
         return { labels, values, cumulative };
       };
-      
+
       const idu = aggregatePeriodData('IDU');
       const iduMaxValue = Math.max(...idu.values, 1);
       const iduScaleMax = Math.ceil(iduMaxValue * 1.2) || 10;
-      
+
       dashboardCharts.idu.data.labels = idu.labels;
       dashboardCharts.idu.data.datasets[0].data = idu.values;
       dashboardCharts.idu.data.datasets[1].data = idu.cumulative;
       dashboardCharts.idu.options.scales.y.max = iduScaleMax;
       dashboardCharts.idu.update();
-      
+
       const odu = aggregatePeriodData('ODU');
       const oduMaxValue = Math.max(...odu.values, 1);
       const oduScaleMax = Math.ceil(oduMaxValue * 1.2) || 10;
-      
+
       dashboardCharts.odu.data.labels = odu.labels;
       dashboardCharts.odu.data.datasets[0].data = odu.values;
       dashboardCharts.odu.data.datasets[1].data = odu.cumulative;
@@ -5272,7 +6087,7 @@ function updateStats() {
       const data = getFilteredData();
       const sixMonthsAgo = new Date();
       sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-      
+
       const recentData = data.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= sixMonthsAgo;
@@ -5285,7 +6100,7 @@ function updateStats() {
       });
 
       const sorted = Object.entries(counts)
-        .sort((a,b) => b[1] - a[1])
+        .sort((a, b) => b[1] - a[1])
         .slice(0, 5);
 
       const labels = sorted.map(x => x[0]);
@@ -5313,7 +6128,7 @@ function updateStats() {
       });
 
       const sorted = Object.entries(counts)
-        .sort((a,b) => b[1] - a[1]);
+        .sort((a, b) => b[1] - a[1]);
 
       const labels = sorted.map(x => x[0]);
       const values = sorted.map(x => x[1]);
@@ -5336,10 +6151,10 @@ function updateStats() {
         const counts = months.map((month, index) => {
           const monthStart = new Date(month);
           monthStart.setHours(0, 0, 0, 0);
-          
+
           let monthEnd;
           const isCurrentMonth = (index === months.length - 1);
-          
+
           if (isCurrentMonth) {
             // For current month: count up to NOW
             monthEnd = new Date(now);
@@ -5349,7 +6164,7 @@ function updateStats() {
             monthEnd.setMonth(monthEnd.getMonth() + 1);
             monthEnd.setHours(0, 0, 0, 0);
           }
-          
+
           return sumQuantities(data.filter(item => {
             const ts = toDate(item.timestamp);
             return ts && ts >= monthStart && ts <= monthEnd && (canonicalPlantName(item.plant || '') || 'Unknown') === plant;
@@ -5377,53 +6192,53 @@ function updateStats() {
       // Get last 6 months
       const now = new Date();
       const months = [];
-      
+
       for (let i = 0; i < 6; i++) {
         const monthDate = new Date(now);
         monthDate.setMonth(monthDate.getMonth() - i);
         monthDate.setDate(1);
         monthDate.setHours(0, 0, 0, 0);
-        
+
         const monthEnd = new Date(monthDate);
         monthEnd.setMonth(monthEnd.getMonth() + 1);
         monthEnd.setDate(0);
         monthEnd.setHours(23, 59, 59, 999);
-        
+
         const monthName = monthDate.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-        
+
         months.push({ start: monthDate, end: monthEnd, name: monthName });
       }
-      
+
       // Update month headers
       document.getElementById('month1Header').textContent = months[0].name;
       document.getElementById('month2Header').textContent = months[1].name;
       document.getElementById('month3Header').textContent = months[2].name;
       document.getElementById('month4Header').textContent = months[3].name;
       document.getElementById('month5Header').textContent = months[4].name;
-      
+
       // Calculate operator data with plant info
       const operatorData = {};
-      
+
       data.forEach(d => {
-        const op = d.operatorName || 'NA';
+        const op = normalizeOperatorName(d.operatorName, d.plant, d.location) || 'Unknown';
         const plant = d.plant || 'Unknown';
         const key = `${op}|||${plant}`; // Unique key for operator + plant
-        
+
         if (!operatorData[key]) {
           operatorData[key] = { operator: op, plant: plant, total: 0, last2Months: 0, months: [0, 0, 0, 0, 0, 0] };
         }
-        
+
         const qty = reportQuantity(d);
         operatorData[key].total += qty;
-        
+
         // Check which month this entry belongs to
         const ts = toDate(d.timestamp);
         if (ts) {
           for (let i = 0; i < 6; i++) {
             if (ts >= months[i].start && ts <= months[i].end) {
               operatorData[key].months[i] += qty;
-              
-// Add to last 2 months count (months 0, 1)
+
+              // Add to last 2 months count (months 0, 1)
               if (i < 2) {
                 operatorData[key].last2Months += qty;
               }
@@ -5432,20 +6247,19 @@ function updateStats() {
           }
         }
       });
-      
-// Sort by LAST 2 MONTHS total (descending) and take top 5
+
+      // Sort by LAST 2 MONTHS total (descending) — show all operators across filtered plants
       const sorted = Object.values(operatorData)
-        .sort((a, b) => b.last2Months - a.last2Months)
-        .slice(0, 5);
-      
+        .sort((a, b) => b.last2Months - a.last2Months || b.total - a.total);
+
       // Populate table
       const tbody = document.getElementById('leaderboardTable');
       tbody.innerHTML = '';
-      
+
       sorted.forEach((item, idx) => {
         const row = tbody.insertRow();
         const rankClass = idx === 0 ? 'rank-1' : idx === 1 ? 'rank-2' : idx === 2 ? 'rank-3' : 'rank-other';
-        
+
         row.innerHTML = `
           <td><span class="rank-badge ${rankClass}">${idx + 1}</span></td>
           <td style="text-align:left;font-weight:600">${item.operator} <span style="color:#666;font-weight:400">(${item.plant})</span></td>
@@ -5464,12 +6278,12 @@ function updateStats() {
       const tbody = document.getElementById('reportsTable');
       if (!tbody) return;
       tbody.innerHTML = '';
-      
+
       const searchInput = document.getElementById('reportSearch');
       if (searchInput && searchInput.value) {
         const searchVal = searchInput.value.toLowerCase();
         data = data.filter(item => {
-          return Object.values(item).some(val => 
+          return Object.values(item).some(val =>
             String(val).toLowerCase().includes(searchVal)
           );
         });
@@ -5499,24 +6313,24 @@ function updateStats() {
       });
     }
 
-function exportLastMonthToExcel() {
+    function exportLastMonthToExcel() {
       const now = new Date();
       const lastMonth = new Date(now);
       lastMonth.setMonth(lastMonth.getMonth() - 1);
       lastMonth.setDate(1);
       lastMonth.setHours(0, 0, 0, 0);
-      
+
       const lastMonthEnd = new Date(now);
       lastMonthEnd.setDate(0);
       lastMonthEnd.setHours(23, 59, 59, 999);
-      
+
       const lastMonthName = lastMonth.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-      
+
       const lastMonthData = currentData.filter(d => {
         const ts = toDate(d.timestamp);
         return ts && ts >= lastMonth && ts <= lastMonthEnd;
       });
-      
+
       const data = lastMonthData.map(item => {
         const ts = toDate(item.timestamp);
         const qty = Number(item.quantity);
@@ -5536,11 +6350,11 @@ function exportLastMonthToExcel() {
           'Reported By': item.reportedBy || ''
         };
       });
-      
+
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, lastMonthName + ' Reports');
-      
+
       const summary = [
         { Metric: 'Total Leakages', Value: sumQuantities(lastMonthData) },
         { Metric: 'Critical Issues', Value: sumQuantities(lastMonthData.filter(d => d.severity === 'Critical')) },
@@ -5550,10 +6364,10 @@ function exportLastMonthToExcel() {
         { Metric: 'Scrap Count', Value: sumQuantities(lastMonthData.filter(d => d.action === 'Scrap')) },
         { Metric: 'Accepted Count', Value: sumQuantities(lastMonthData.filter(d => d.action === 'Accepted')) }
       ];
-      
+
       const ws2 = XLSX.utils.json_to_sheet(summary);
       XLSX.utils.book_append_sheet(wb, ws2, 'Summary');
-      
+
       XLSX.writeFile(wb, 'AC_Leakage_' + lastMonthName + '_' + new Date().toISOString().split('T')[0] + '.xlsx');
     }
 
@@ -5577,11 +6391,11 @@ function exportLastMonthToExcel() {
           'Reported By': item.reportedBy || ''
         };
       });
-      
+
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Leakage Reports');
-      
+
       const summary = [
         { Metric: 'Total Leakages', Value: sumQuantities(currentData) },
         { Metric: 'Critical Issues', Value: sumQuantities(currentData.filter(d => d.severity === 'Critical')) },
@@ -5591,10 +6405,10 @@ function exportLastMonthToExcel() {
         { Metric: 'Scrap Count', Value: sumQuantities(currentData.filter(d => d.action === 'Scrap')) },
         { Metric: 'Accepted Count', Value: sumQuantities(currentData.filter(d => d.action === 'Accepted')) }
       ];
-      
+
       const ws2 = XLSX.utils.json_to_sheet(summary);
       XLSX.utils.book_append_sheet(wb, ws2, 'Summary');
-      
+
       XLSX.writeFile(wb, 'AC_Leakage_Report_' + new Date().toISOString().split('T')[0] + '.xlsx');
     }
 
@@ -5634,16 +6448,18 @@ function exportLastMonthToExcel() {
       Object.keys(legacy).forEach((k) => {
         const plant = canonicalPlantName(legacy[k].plant || 'PGTL');
         // Business rule: all Firebase main dashboard data belongs to Pune scope.
-        data.push({ ...legacy[k], id: k, location: 'Pune', plant });
+        data.push({ ...legacy[k], operatorName: normalizeOperatorName(legacy[k].operatorName, plant, 'Pune'), id: k, location: 'Pune', plant });
       });
       const segregated = root.leakageReportsByPlant || {};
       Object.keys(segregated).forEach((plantName) => {
         const plantReports = segregated[plantName] || {};
         Object.keys(plantReports).forEach((k) => {
+          const recPlant = canonicalPlantName(plantReports[k].plant || plantName);
           data.push({
             ...plantReports[k],
+            operatorName: normalizeOperatorName(plantReports[k].operatorName, recPlant, 'Pune'),
             id: `${plantName}_${k}`,
-            plant: canonicalPlantName(plantReports[k].plant || plantName),
+            plant: recPlant,
             // Business rule: all Firebase main dashboard data belongs to Pune scope.
             location: 'Pune'
           });
@@ -5652,11 +6468,13 @@ function exportLastMonthToExcel() {
       sheetReportsCache.forEach((r, idx) => {
         // Pune is served from Firebase; including sheet rows duplicates dashboard counts.
         if (canonicalLocationName(r.location || 'Pune') === 'pune') return;
+        const recPlant = canonicalPlantName(r.plant || '');
         data.push({
           ...r,
+          operatorName: normalizeOperatorName(r.operatorName, recPlant, r.location || ''),
           id: r.id || `sheet_${idx}_${r.timestamp || ''}`,
           location: r.location || '',
-          plant: canonicalPlantName(r.plant || '')
+          plant: recPlant
         });
       });
       data.sort((a, b) => (toDate(b.timestamp) || 0) - (toDate(a.timestamp) || 0));
@@ -5702,7 +6520,7 @@ function exportLastMonthToExcel() {
       });
     }
 
-    window.onload = function() {
+    window.onload = function () {
       if (isMobileClient()) {
         blockMobileIndexAccess();
         return;
@@ -5723,7 +6541,7 @@ function exportLastMonthToExcel() {
           if (database) database.ref('/').once('value').then((snapshot) => processSnapshotRoot(snapshot.val() || {}));
         });
       }, SHEET_FETCH_COOLDOWN_MS);
-      document.addEventListener('click', function(e){
+      document.addEventListener('click', function (e) {
         const menu = document.getElementById('accountMenu');
         if (menu && !menu.contains(e.target)) menu.classList.remove('open');
       });
@@ -5731,4 +6549,5 @@ function exportLastMonthToExcel() {
   </script>
 
 </body>
+
 </html>

@@ -498,7 +498,10 @@
 
                     <div class="form-group">
                         <label>Operator Name *</label>
-                        <input type="text" id="operatorName" placeholder="Enter operator name" required>
+                        <select id="operatorName" onchange="onOperatorSelectChange()" required>
+                            <option value="">Select Operator</option>
+                        </select>
+                        <input type="text" id="operatorNameCustom" placeholder="Enter operator name" style="display:none;margin-top:8px;">
                     </div>
 
                     <div class="form-group">
@@ -634,6 +637,162 @@
         let firebaseReady = false;
         let __qrCfg = null;
         let __qrLocked = false;
+        const __qrFirebaseOpsCache = {};
+        function canonicalLocName(v) {
+            return String(v || '').trim().toLowerCase();
+        }
+        function canonicalPlantNameQr(value) {
+            const raw = String(value || '').trim();
+            if (!raw) return '';
+            const token = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (token === 'NGM') return 'NGM';
+            if (token === 'PGTL') return 'PGTL';
+            if (token.startsWith('PLANT2') || token === 'PLANTII') return 'Plant-2';
+            return raw;
+        }
+        function normalizeOperatorNameQr(rawName, plant, location) {
+            const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
+            if (!cleaned) return '';
+            const low = cleaned.toLowerCase();
+            const canonPlant = canonicalPlantNameQr(plant || '');
+            const canonLoc = canonicalLocName(location || '');
+            if (canonPlant === 'NGM' && canonLoc === 'pune') {
+                if (low === 'not share operator name' || low.startsWith('not share')) {
+                    return 'Swapnil Bade';
+                }
+            }
+            if (canonPlant === 'PGTL') {
+                if (low === 'n/a' || low === 'na' || low === 'n.a.' || low === 'n.a') {
+                    return 'Sams Nizami';
+                }
+            }
+            return cleaned;
+        }
+        function collectOperatorsFromBucket(bucket, location, plant, outSet) {
+            if (!bucket || typeof bucket !== 'object') return;
+            const normLoc = canonicalLocName(location);
+            const canonPlant = canonicalPlantNameQr(plant).toLowerCase();
+            Object.keys(bucket).forEach((locKey) => {
+                if (locKey !== '*' && normLoc && canonicalLocName(locKey) !== normLoc) return;
+                const pMap = bucket[locKey];
+                if (Array.isArray(pMap)) {
+                    if (canonicalPlantNameQr(locKey).toLowerCase() === canonPlant) {
+                        pMap.forEach((op) => {
+                            const norm = normalizeOperatorNameQr(op, plant, location);
+                            if (norm && norm.toLowerCase() !== 'unknown' && norm !== '-') outSet.add(norm);
+                        });
+                    }
+                    return;
+                }
+                if (!pMap || typeof pMap !== 'object') return;
+                Object.keys(pMap).forEach((pKey) => {
+                    if (canonicalPlantNameQr(pKey).toLowerCase() !== canonPlant) return;
+                    const arr = Array.isArray(pMap[pKey]) ? pMap[pKey] : [];
+                    arr.forEach((op) => {
+                        const norm = normalizeOperatorNameQr(op, plant, location);
+                        if (norm && norm.toLowerCase() !== 'unknown' && norm !== '-') outSet.add(norm);
+                    });
+                });
+            });
+        }
+        function onOperatorSelectChange() {
+            const sel = document.getElementById('operatorName');
+            const custom = document.getElementById('operatorNameCustom');
+            if (!sel || !custom) return;
+            if (sel.value === '__OTHER__') {
+                custom.style.display = 'block';
+                custom.required = true;
+            } else {
+                custom.style.display = 'none';
+                custom.required = false;
+                custom.value = '';
+            }
+        }
+        function populateOperatorSelect() {
+            const sel = document.getElementById('operatorName');
+            const custom = document.getElementById('operatorNameCustom');
+            if (!sel) return;
+            const loc = document.getElementById('locationLockedVal')?.value || document.getElementById('location')?.value || '';
+            const plant = document.getElementById('plantLockedVal')?.value || document.getElementById('plant')?.value || '';
+            const prevVal = sel.value;
+
+            const opSet = new Set();
+            if (loc && plant) {
+                if (__qrCfg) {
+                    collectOperatorsFromBucket(__qrCfg.operatorsByPlant, loc, plant, opSet);
+                    collectOperatorsFromBucket(__qrCfg.operatorsFromData, loc, plant, opSet);
+                }
+                const cacheKey = `${canonicalLocName(loc)}||${canonicalPlantNameQr(plant).toLowerCase()}`;
+                (__qrFirebaseOpsCache[cacheKey] || []).forEach((op) => opSet.add(op));
+            }
+
+            const sortedOps = Array.from(opSet).sort((a, b) => a.localeCompare(b));
+            sel.innerHTML = '';
+            if (!plant) {
+                sel.innerHTML = '<option value="">First select Plant</option>';
+                if (custom) { custom.style.display = 'none'; custom.required = false; }
+                return;
+            }
+            const ph = document.createElement('option');
+            ph.value = '';
+            ph.textContent = sortedOps.length ? 'Select Operator' : 'No saved operators (enter manually)';
+            sel.appendChild(ph);
+
+            sortedOps.forEach((op) => {
+                const o = document.createElement('option');
+                o.value = op;
+                o.textContent = op;
+                sel.appendChild(o);
+            });
+
+            const otherOpt = document.createElement('option');
+            otherOpt.value = '__OTHER__';
+            otherOpt.textContent = '+ Other (Enter manually)';
+            sel.appendChild(otherOpt);
+
+            if (prevVal && prevVal !== '__OTHER__' && sortedOps.includes(prevVal)) {
+                sel.value = prevVal;
+            } else if (!sortedOps.length) {
+                sel.value = '__OTHER__';
+            }
+            onOperatorSelectChange();
+            void loadPuneOperatorsFromFirebase(loc, plant);
+        }
+        async function loadPuneOperatorsFromFirebase(location, plant) {
+            if (canonicalLocName(location) !== 'pune' || !plant || !firebaseReady || !window.firebaseDatabase) return;
+            const canonPlant = canonicalPlantNameQr(plant);
+            const cacheKey = `pune||${canonPlant.toLowerCase()}`;
+            if (__qrFirebaseOpsCache[cacheKey]) return;
+            __qrFirebaseOpsCache[cacheKey] = [];
+            try {
+                const ops = new Set();
+                const segSnap = await window.dbGet(window.dbRef(window.firebaseDatabase, `leakageReportsByPlant/${canonPlant}`));
+                if (segSnap.exists()) {
+                    const val = segSnap.val() || {};
+                    Object.keys(val).forEach((k) => {
+                        const r = val[k] || {};
+                        const op = normalizeOperatorNameQr(r.operatorName || '', r.plant || canonPlant, 'Pune');
+                        if (op && op.toLowerCase() !== 'unknown' && op !== '-') ops.add(op);
+                    });
+                }
+                const legSnap = await window.dbGet(window.dbRef(window.firebaseDatabase, 'leakageReports'));
+                if (legSnap.exists()) {
+                    const leg = legSnap.val() || {};
+                    Object.keys(leg).forEach((k) => {
+                        const r = leg[k] || {};
+                        if (canonicalPlantNameQr(r.plant || 'PGTL').toLowerCase() !== canonPlant.toLowerCase()) return;
+                        const op = normalizeOperatorNameQr(r.operatorName || '', r.plant || canonPlant, 'Pune');
+                        if (op && op.toLowerCase() !== 'unknown' && op !== '-') ops.add(op);
+                    });
+                }
+                __qrFirebaseOpsCache[cacheKey] = Array.from(ops).sort((a, b) => a.localeCompare(b));
+                const curLoc = document.getElementById('locationLockedVal')?.value || document.getElementById('location')?.value || '';
+                const curPlant = document.getElementById('plantLockedVal')?.value || document.getElementById('plant')?.value || '';
+                if (canonicalLocName(curLoc) === 'pune' && canonicalPlantNameQr(curPlant).toLowerCase() === canonPlant.toLowerCase() && __qrFirebaseOpsCache[cacheKey].length) {
+                    populateOperatorSelect();
+                }
+            } catch (_) {}
+        }
         const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
         function normalizeEmail(v){ return String(v || '').trim().toLowerCase(); }
         function emailKey(email){ return normalizeEmail(email).replace(/\./g, ','); }
@@ -1175,10 +1334,12 @@ Copper: {
                 }
                 plantSelect.onchange = () => {
                     plantHidden.value = plantSelect.value || '';
+                    populateOperatorSelect();
                     if (document.getElementById('unitType').value) updateOptions();
                 };
                 applyDefectOptionsForLocation(selectedLoc);
                 populateProductSelect(selectedLoc);
+                populateOperatorSelect();
             } else {
                 const locNames = Object.keys(cfg.locations || {}).filter((loc) =>
                     allowedLocations.includes('*') || allowedLocations.includes(loc)
@@ -1221,15 +1382,18 @@ Copper: {
                     fillPlants();
                     if (locSelect.value) applyDefectOptionsForLocation(locSelect.value);
                     populateProductSelect(locSelect.value);
+                    populateOperatorSelect();
                     if (document.getElementById('unitType').value) updateOptions();
                 };
                 plantSelect.onchange = () => {
+                    populateOperatorSelect();
                     if (document.getElementById('unitType').value) updateOptions();
                 };
                 fillPlants();
                 populateProductSelect(locSelect.value || locNames[0] || '');
                 if (locSelect.value) applyDefectOptionsForLocation(locSelect.value);
                 else applyDefectOptionsForLocation(locNames[0] || 'Pune');
+                populateOperatorSelect();
             }
         }
         
@@ -1331,6 +1495,7 @@ Copper: {
                     if (data.location) document.getElementById('location').value = data.location;
                     if (data.plant) document.getElementById('plant').value = data.plant;
                     if (data.location) applyDefectOptionsForLocation(data.location);
+                    populateOperatorSelect();
                     if (document.getElementById('unitType').value) updateOptions();
                 }
                 document.getElementById('scanResult').style.display = 'block';
@@ -1528,6 +1693,12 @@ Copper: {
         // Clear form
         function clearForm() {
             document.getElementById('leakageForm').reset();
+            const opCustom = document.getElementById('operatorNameCustom');
+            if (opCustom) {
+                opCustom.value = '';
+                opCustom.style.display = 'none';
+                opCustom.required = false;
+            }
             document.getElementById('productionLine').innerHTML = '<option value="">First select Product Name</option>';
             document.getElementById('jointNumber').innerHTML = '<option value="">First select Product Name</option>';
             document.getElementById('jointDescription').style.display = 'none';
@@ -1582,6 +1753,13 @@ Copper: {
                 if (!Number.isInteger(quantityVal) || quantityVal < 1 || quantityVal > 5) {
                     throw new Error('Quantity must be a whole number from 1 to 5.');
                 }
+                const opSelVal = document.getElementById("operatorName").value;
+                const opCustomVal = String(document.getElementById("operatorNameCustom")?.value || '').trim();
+                const rawOperatorName = opSelVal === '__OTHER__' ? opCustomVal : opSelVal;
+                const finalOperatorName = normalizeOperatorNameQr(rawOperatorName, selectedPlant, selectedLocation);
+                if (!finalOperatorName) {
+                    throw new Error('Operator Name is required.');
+                }
                 const formData = {
                     timestamp: now.toISOString(),
                     type: document.getElementById("unitType").value,  // Product Name (maintains 'type' field for compatibility)
@@ -1597,7 +1775,7 @@ Copper: {
                     shift: document.getElementById("shift").value,
                     action: document.getElementById("actionTaken").value,
                     quantity: quantityVal,
-                    operatorName: document.getElementById("operatorName").value,
+                    operatorName: finalOperatorName,
                     remarks: document.getElementById("remarks").value || '',
                     reportedBy: `${currentUser.name} (${currentUser.email})`,
                     
