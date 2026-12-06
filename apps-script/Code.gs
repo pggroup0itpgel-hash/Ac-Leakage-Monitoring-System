@@ -31,7 +31,8 @@ const TAB = {
   setupSheet: 'setup_sheet',
   monthlySettings: 'monthly_report_settings',
   emailLogs: 'email_activity_logs',
-  operatorsByPlant: 'operators_by_plant'
+  operatorsByPlant: 'operators_by_plant',
+  operatorAliases: 'operator_aliases'
 };
 
 function doPost(e) {
@@ -190,21 +191,44 @@ function normalizeEmailList_(input) {
   return out;
 }
 
-function normalizeOperatorName_(rawName, plant, location) {
+let __operatorAliasesCache = null;
+function getOperatorAliasesCached_(forceRefresh) {
+  if (__operatorAliasesCache && !forceRefresh) return __operatorAliasesCache;
+  const aliases = [];
+  try {
+    const sh = ensureTab_(TAB.operatorAliases, ['location', 'plant', 'fromName', 'toName', 'updatedAt']);
+    const rows = sh.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const loc = String(rows[i][0] || '').trim() || '*';
+      const plant = String(rows[i][1] || '').trim() || '*';
+      const fromName = String(rows[i][2] || '').replace(/\s+/g, ' ').trim();
+      const toName = String(rows[i][3] || '').replace(/\s+/g, ' ').trim();
+      if (!fromName || !toName) continue;
+      aliases.push({ location: loc, plant: plant, fromName: fromName, toName: toName });
+    }
+  } catch (_) {}
+  __operatorAliasesCache = aliases;
+  return aliases;
+}
+
+function normalizeOperatorName_(rawName, plant, location, aliases) {
   const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
   if (!cleaned) return '';
+  const list = Array.isArray(aliases) ? aliases : getOperatorAliasesCached_(false);
+  if (!list.length) return cleaned;
   const low = cleaned.toLowerCase();
   const canonPlant = canonicalPlantName_(plant || '');
   const canonLoc = canonicalLocationName_(location || '');
-  if (canonPlant === 'NGM' && canonLoc === 'pune') {
-    if (low === 'not share operator name') {
-      return 'Swapnil Bade';
-    }
-  }
-  if (canonPlant === 'PGTL' && canonLoc === 'pune') {
-    if (low === 'n/a') {
-      return 'Sams Nizami';
-    }
+  for (let i = 0; i < list.length; i++) {
+    const rule = list[i] || {};
+    const ruleLoc = String(rule.location || '*').trim();
+    const rulePlant = String(rule.plant || '*').trim();
+    const fromLow = String(rule.fromName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const toClean = String(rule.toName || '').replace(/\s+/g, ' ').trim();
+    if (!fromLow || !toClean || low !== fromLow) continue;
+    const locOk = ruleLoc === '*' || !ruleLoc || canonicalLocationName_(ruleLoc) === canonLoc;
+    const plantOk = rulePlant === '*' || !rulePlant || canonicalPlantName_(rulePlant).toLowerCase() === canonPlant.toLowerCase();
+    if (locOk && plantOk) return toClean;
   }
   return cleaned;
 }
@@ -677,6 +701,7 @@ function getConfig_(payload) {
     config.operatorsByPlant[loc] = config.operatorsByPlant[loc] || {};
     config.operatorsByPlant[loc][plant] = ops;
   }
+  config.operatorAliases = getOperatorAliasesCached_(true);
   applySetupSheetOverrides_(config, getRowsAsObjects_(setupSheetSh));
   rebuildPlantsFromLocations_(config);
   try {
@@ -1327,6 +1352,24 @@ function syncSettings_(payload) {
       }
     });
   });
+
+  const operatorAliases = Array.isArray(settings.operatorAliases) ? settings.operatorAliases : [];
+  const aliasSh = ensureTab_(TAB.operatorAliases, ['location', 'plant', 'fromName', 'toName', 'updatedAt']);
+  clearDataRows_(aliasSh);
+  operatorAliases.forEach((rule) => {
+    if (!rule) return;
+    const fromName = String(rule.fromName || '').trim();
+    const toName = String(rule.toName || '').trim();
+    if (!fromName || !toName) return;
+    aliasSh.appendRow([
+      String(rule.location || '*').trim() || '*',
+      String(rule.plant || '*').trim() || '*',
+      fromName,
+      toName,
+      new Date()
+    ]);
+  });
+  __operatorAliasesCache = null;
 
   if (settings.monthlyReportSettings) {
     try {
@@ -3083,9 +3126,13 @@ function listAllPlantOperators() {
   return { ok: true, operatorsByPlant: byPlant };
 }
 
-// One-time migration: permanently replaces "Not Share Operator Name" -> "Swapnil Bade"
-// and "N/A" / "NA" -> "Sams Nizami" in Google Sheet tabs and Firebase RTDB.
+// One-time migration: permanently replaces operator names matching configured rules in `operator_aliases`
+// across Google Sheet tabs and Firebase RTDB.
 function migrateLegacyOperatorNames() {
+  const aliases = getOperatorAliasesCached_(true);
+  if (!aliases.length) {
+    return { ok: true, sheetUpdated: 0, firebaseUpdated: 0, message: 'No rules configured in operator_aliases tab.' };
+  }
   const ss = getSheet_();
   let sheetUpdated = 0;
   ss.getSheets().forEach(function(sh) {

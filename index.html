@@ -1405,6 +1405,24 @@
             </div>
           </div>
           <div class="settings-block">
+            <h4>Operator Name Mapping (Aliases)</h4>
+            <p class="muted" style="margin-bottom:8px">Map legacy/blank operator names per Location &amp; Plant without hardcoding in code.</p>
+            <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+              <select id="aliasPickLocation" onchange="syncAliasPlantDropdown()">
+                <option value="*">All Locations (*)</option>
+              </select>
+              <select id="aliasPickPlant">
+                <option value="*">All Plants (*)</option>
+              </select>
+              <input id="aliasFromName" type="text" placeholder="Old name (e.g. N/A)">
+              <input id="aliasToName" type="text" placeholder="New operator name">
+            </div>
+            <button type="button" class="btn" onclick="addOperatorAlias()" style="margin-top:8px;background:#5a67d8">Add Name Mapping</button>
+            <div id="operatorAliasesBox"
+              style="max-height:140px;overflow:auto;border:1px solid #eee;border-radius:8px;padding:8px;font-size:12px;margin-top:8px">
+            </div>
+          </div>
+          <div class="settings-block">
             <h4>QR Product Form Configuration</h4>
             <div class="row">
               <select id="productCfgLocation">
@@ -2005,18 +2023,21 @@
     function normalizeOperatorName(rawName, plant, location) {
       const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
       if (!cleaned) return '';
+      const list = (APP_STATE.config && Array.isArray(APP_STATE.config.operatorAliases)) ? APP_STATE.config.operatorAliases : [];
+      if (!list.length) return cleaned;
       const low = cleaned.toLowerCase();
       const canonPlant = canonicalPlantName(plant || '');
       const canonLoc = canonicalLocationName(location || '');
-      if (canonPlant === 'NGM' && canonLoc === 'pune') {
-        if (low === 'not share operator name') {
-          return 'Swapnil Bade';
-        }
-      }
-      if (canonPlant === 'PGTL' && canonLoc === 'pune') {
-        if (low === 'n/a') {
-          return 'Sams Nizami';
-        }
+      for (let i = 0; i < list.length; i++) {
+        const rule = list[i] || {};
+        const ruleLoc = String(rule.location || '*').trim();
+        const rulePlant = String(rule.plant || '*').trim();
+        const fromLow = String(rule.fromName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const toClean = String(rule.toName || '').replace(/\s+/g, ' ').trim();
+        if (!fromLow || !toClean || low !== fromLow) continue;
+        const locOk = ruleLoc === '*' || !ruleLoc || canonicalLocationName(ruleLoc) === canonLoc;
+        const plantOk = rulePlant === '*' || !rulePlant || canonicalPlantName(rulePlant).toLowerCase() === canonPlant.toLowerCase();
+        if (locOk && plantOk) return toClean;
       }
       return cleaned;
     }
@@ -2207,12 +2228,14 @@
     function populateSettingsHierarchyDropdowns() {
       const cfg = APP_STATE.config || {};
       const locs = getLocationNames(cfg);
-      ['hierPickLocation', 'hierLineLocation', 'defectPickLocation', 'empPickLocation', 'adminScopeLocation', 'productCfgLocation', 'opPickLocation'].forEach((id) => {
-        fillSelect(document.getElementById(id), locs, 'Select location');
+      ['hierPickLocation', 'hierLineLocation', 'defectPickLocation', 'empPickLocation', 'adminScopeLocation', 'productCfgLocation', 'opPickLocation', 'aliasPickLocation'].forEach((id) => {
+        fillSelect(document.getElementById(id), locs, id === 'aliasPickLocation' ? 'All Locations (*)' : 'Select location');
       });
       syncLinePlantDropdowns();
       syncEmpPlantDropdown();
       syncOperatorPlantDropdown();
+      syncAliasPlantDropdown();
+      renderOperatorAliasesBox();
       renderCurrentStructure();
     }
     function renderCurrentStructure() {
@@ -2391,6 +2414,71 @@
       } else {
         showNotice('All operators from data are already in Settings.', 'info');
       }
+    }
+    function syncAliasPlantDropdown() {
+      const cfg = APP_STATE.config || {};
+      const locEl = document.getElementById('aliasPickLocation');
+      const plantEl = document.getElementById('aliasPickPlant');
+      if (!locEl || !plantEl) return;
+      const loc = locEl.value;
+      const plantMap = getPlantsForLocationLocal(cfg, loc, currentData);
+      const plants = Object.keys(plantMap).sort();
+      fillSelect(plantEl, plants, 'All Plants (*)');
+    }
+    function renderOperatorAliasesBox() {
+      const box = document.getElementById('operatorAliasesBox');
+      if (!box) return;
+      const list = (APP_STATE.config && Array.isArray(APP_STATE.config.operatorAliases)) ? APP_STATE.config.operatorAliases : [];
+      if (!list.length) {
+        box.innerHTML = '<span class="muted">No operator name mappings configured. All operator names show exactly as recorded.</span>';
+        return;
+      }
+      box.innerHTML = list.map((r, idx) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid #f1f5f9;">
+          <span><b>${escapeHtmlLocal(r.location || '*')} / ${escapeHtmlLocal(r.plant || '*')}</b>: "${escapeHtmlLocal(r.fromName)}" → <b>${escapeHtmlLocal(r.toName)}</b></span>
+          <button type="button" onclick="removeOperatorAlias(${idx})" style="border:none;background:#fee2e2;color:#b91c1c;border-radius:4px;padding:2px 7px;cursor:pointer;font-weight:700;">×</button>
+        </div>
+      `).join('');
+    }
+    function reapplyOperatorAliasesToLoadedData() {
+      lastDataSignature = '';
+      if (database) {
+        database.ref('/').once('value').then((snapshot) => processSnapshotRoot(snapshot.val() || {}));
+      }
+    }
+    function addOperatorAlias() {
+      const loc = String(document.getElementById('aliasPickLocation')?.value || '').trim() || '*';
+      const plant = String(document.getElementById('aliasPickPlant')?.value || '').trim() || '*';
+      const fromName = String(document.getElementById('aliasFromName')?.value || '').replace(/\s+/g, ' ').trim();
+      const toName = String(document.getElementById('aliasToName')?.value || '').replace(/\s+/g, ' ').trim();
+      if (!fromName || !toName) {
+        showNotice('Enter both Old name and New name.', 'error');
+        return;
+      }
+      APP_STATE.config = APP_STATE.config || {};
+      APP_STATE.config.operatorAliases = Array.isArray(APP_STATE.config.operatorAliases) ? APP_STATE.config.operatorAliases : [];
+      const existingIdx = APP_STATE.config.operatorAliases.findIndex((r) =>
+        canonicalLocationName(r.location || '*') === canonicalLocationName(loc) &&
+        canonicalPlantName(r.plant || '*').toLowerCase() === canonicalPlantName(plant).toLowerCase() &&
+        String(r.fromName || '').trim().toLowerCase() === fromName.toLowerCase()
+      );
+      const entry = { location: loc, plant: plant, fromName: fromName, toName: toName };
+      if (existingIdx >= 0) APP_STATE.config.operatorAliases[existingIdx] = entry;
+      else APP_STATE.config.operatorAliases.push(entry);
+      document.getElementById('aliasFromName').value = '';
+      document.getElementById('aliasToName').value = '';
+      renderOperatorAliasesBox();
+      reapplyOperatorAliasesToLoadedData();
+      showNotice(`Saved operator mapping: ${fromName} → ${toName}`, 'success');
+      queueAutoSyncSettings('add_operator_alias');
+    }
+    function removeOperatorAlias(idx) {
+      const list = APP_STATE.config && APP_STATE.config.operatorAliases;
+      if (!Array.isArray(list)) return;
+      APP_STATE.config.operatorAliases = list.filter((_, i) => i !== idx);
+      renderOperatorAliasesBox();
+      reapplyOperatorAliasesToLoadedData();
+      queueAutoSyncSettings('remove_operator_alias');
     }
     function refreshSettingsPreview() { }
     function addNewLocation() {
@@ -3196,6 +3284,9 @@
         setupNavLocationScope();
         ensureFiltersState();
         populateFilterControls();
+        if (currentData && currentData.length && Array.isArray(APP_STATE.config.operatorAliases) && APP_STATE.config.operatorAliases.length) {
+          reapplyOperatorAliasesToLoadedData();
+        }
         return true;
       } catch (_) {
         return false;
@@ -3246,6 +3337,9 @@
       setupNavLocationScope();
       ensureFiltersState();
       populateFilterControls();
+      if (currentData && currentData.length && Array.isArray(APP_STATE.config.operatorAliases) && APP_STATE.config.operatorAliases.length) {
+        reapplyOperatorAliasesToLoadedData();
+      }
     }
 
     async function openSettings() {

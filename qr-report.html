@@ -653,18 +653,21 @@
         function normalizeOperatorNameQr(rawName, plant, location) {
             const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
             if (!cleaned) return '';
+            const list = (__qrCfg && Array.isArray(__qrCfg.operatorAliases)) ? __qrCfg.operatorAliases : [];
+            if (!list.length) return cleaned;
             const low = cleaned.toLowerCase();
             const canonPlant = canonicalPlantNameQr(plant || '');
             const canonLoc = canonicalLocName(location || '');
-            if (canonPlant === 'NGM' && canonLoc === 'pune') {
-                if (low === 'not share operator name') {
-                    return 'Swapnil Bade';
-                }
-            }
-            if (canonPlant === 'PGTL' && canonLoc === 'pune') {
-                if (low === 'n/a') {
-                    return 'Sams Nizami';
-                }
+            for (let i = 0; i < list.length; i++) {
+                const rule = list[i] || {};
+                const ruleLoc = String(rule.location || '*').trim();
+                const rulePlant = String(rule.plant || '*').trim();
+                const fromLow = String(rule.fromName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                const toClean = String(rule.toName || '').replace(/\s+/g, ' ').trim();
+                if (!fromLow || !toClean || low !== fromLow) continue;
+                const locOk = ruleLoc === '*' || !ruleLoc || canonicalLocName(ruleLoc) === canonLoc;
+                const plantOk = rulePlant === '*' || !rulePlant || canonicalPlantNameQr(rulePlant).toLowerCase() === canonPlant.toLowerCase();
+                if (locOk && plantOk) return toClean;
             }
             return cleaned;
         }
