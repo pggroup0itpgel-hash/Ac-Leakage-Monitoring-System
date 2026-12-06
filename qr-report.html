@@ -703,7 +703,6 @@
         let firebaseReady = false;
         let __qrCfg = null;
         let __qrLocked = false;
-        const __qrFirebaseOpsCache = {};
         let __currentPlantOperators = [];
         let __opHighlightIndex = -1;
         const DEFAULT_OPERATORS_BY_PLANT_QR = {
@@ -802,32 +801,46 @@
             }
             return cleaned;
         }
+        function isMatchingPlantBucket(bucketPlant, targetPlant, normLoc) {
+            const tokA = plantMatchTokenQr(canonicalPlantNameQr(bucketPlant));
+            const tokB = plantMatchTokenQr(canonicalPlantNameQr(targetPlant));
+            if (tokA && tokB && tokA === tokB) return true;
+            if (normLoc === 'bhiwadi') {
+                if ((tokA === 'NGM4020' && tokB === 'NGM') || (tokB === 'NGM4020' && tokA === 'NGM')) return true;
+                if ((tokA === 'PGTL2040' && tokB === 'PGTL') || (tokB === 'PGTL2040' && tokA === 'PGTL')) return true;
+            }
+            return false;
+        }
+        function isAllowedDropdownOperator(op) {
+            const low = String(op || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            if (!low) return false;
+            return low !== 'unknown' && low !== '-' && low !== 'na' && low !== 'n/a' && low !== 'not share operator name';
+        }
         function collectOperatorsFromBucket(bucket, location, plant, outSet) {
             if (!bucket || typeof bucket !== 'object') return false;
             const normLoc = canonicalLocName(location);
-            const targetTok = plantMatchTokenQr(canonicalPlantNameQr(plant));
             let matched = false;
             Object.keys(bucket).forEach((locKey) => {
                 if (locKey !== '*' && normLoc && canonicalLocName(locKey) !== normLoc) return;
                 const pMap = bucket[locKey];
                 if (Array.isArray(pMap)) {
-                    if (plantMatchTokenQr(canonicalPlantNameQr(locKey)) === targetTok) {
+                    if (isMatchingPlantBucket(locKey, plant, normLoc)) {
                         matched = true;
                         pMap.forEach((op) => {
                             const norm = normalizeOperatorNameQr(op, plant, location);
-                            if (norm && norm.toLowerCase() !== 'unknown' && norm !== '-') outSet.add(norm);
+                            if (isAllowedDropdownOperator(norm)) outSet.add(norm);
                         });
                     }
                     return;
                 }
                 if (!pMap || typeof pMap !== 'object') return;
                 Object.keys(pMap).forEach((pKey) => {
-                    if (plantMatchTokenQr(canonicalPlantNameQr(pKey)) !== targetTok) return;
+                    if (!isMatchingPlantBucket(pKey, plant, normLoc)) return;
                     matched = true;
                     const arr = Array.isArray(pMap[pKey]) ? pMap[pKey] : [];
                     arr.forEach((op) => {
                         const norm = normalizeOperatorNameQr(op, plant, location);
-                        if (norm && norm.toLowerCase() !== 'unknown' && norm !== '-') outSet.add(norm);
+                        if (isAllowedDropdownOperator(norm)) outSet.add(norm);
                     });
                 });
             });
@@ -848,43 +861,45 @@
             listEl.innerHTML = '';
             __opHighlightIndex = -1;
 
-            if (!filtered.length && !q) {
+            if (!__currentPlantOperators.length) {
                 const empty = document.createElement('div');
                 empty.className = 'searchable-dropdown-empty';
-                empty.textContent = 'Type operator name to add or search...';
+                empty.textContent = 'No operators configured for this Plant.';
+                listEl.appendChild(empty);
+            } else if (!filtered.length) {
+                const empty = document.createElement('div');
+                empty.className = 'searchable-dropdown-empty';
+                empty.textContent = 'No matching operator found. Select from list only.';
                 listEl.appendChild(empty);
             } else {
                 filtered.forEach((op) => {
                     const item = document.createElement('div');
                     item.className = 'searchable-dropdown-item';
+                    if (hiddenEl.value && hiddenEl.value.toLowerCase() === op.toLowerCase()) {
+                        item.classList.add('highlighted');
+                    }
                     item.textContent = op;
                     item.dataset.value = op;
-                    item.addEventListener('pointerdown', (e) => {
+                    item.addEventListener('mousedown', (e) => {
                         e.preventDefault();
+                    });
+                    item.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
                         selectOperatorOption(op);
                     });
                     listEl.appendChild(item);
                 });
-            }
-
-            const exactMatch = __currentPlantOperators.some((op) => op.toLowerCase() === qLow);
-            if (q && !exactMatch) {
-                const customItem = document.createElement('div');
-                customItem.className = 'searchable-dropdown-item other-opt';
-                customItem.textContent = `+ Use "${q}" (Other Operator)`;
-                customItem.dataset.value = q;
-                customItem.addEventListener('pointerdown', (e) => {
-                    e.preventDefault();
-                    selectOperatorOption(q);
-                });
-                listEl.appendChild(customItem);
             }
         }
         function selectOperatorOption(name) {
             const searchEl = document.getElementById('operatorSearchInput');
             const hiddenEl = document.getElementById('operatorName');
             const listEl = document.getElementById('operatorDropdownList');
-            if (searchEl) searchEl.value = name || '';
+            if (searchEl) {
+                searchEl.value = name || '';
+                searchEl.setCustomValidity('');
+            }
             if (hiddenEl) hiddenEl.value = name || '';
             if (listEl) listEl.style.display = 'none';
             __opHighlightIndex = -1;
@@ -900,8 +915,23 @@
         }
         function closeOperatorDropdown() {
             const listEl = document.getElementById('operatorDropdownList');
+            const searchEl = document.getElementById('operatorSearchInput');
+            const hiddenEl = document.getElementById('operatorName');
             if (listEl) listEl.style.display = 'none';
             __opHighlightIndex = -1;
+            if (searchEl && hiddenEl) {
+                const typed = String(searchEl.value || '').trim();
+                const exact = typed ? __currentPlantOperators.find((op) => op.toLowerCase() === typed.toLowerCase()) : '';
+                if (exact) {
+                    searchEl.value = exact;
+                    hiddenEl.value = exact;
+                    searchEl.setCustomValidity('');
+                } else {
+                    searchEl.value = '';
+                    hiddenEl.value = '';
+                    searchEl.setCustomValidity('');
+                }
+            }
         }
         function initSearchableOperatorControl() {
             const searchEl = document.getElementById('operatorSearchInput');
@@ -919,8 +949,10 @@
             });
             searchEl.addEventListener('input', () => {
                 const val = searchEl.value;
-                const exact = __currentPlantOperators.find((op) => op.toLowerCase() === val.trim().toLowerCase());
-                hiddenEl.value = exact || val.trim();
+                const trimmed = val.trim();
+                const exact = trimmed ? __currentPlantOperators.find((op) => op.toLowerCase() === trimmed.toLowerCase()) : '';
+                hiddenEl.value = exact || '';
+                searchEl.setCustomValidity(exact ? '' : (trimmed ? 'Please select a valid operator from the list only.' : ''));
                 renderOperatorDropdownList(val);
                 listEl.style.display = 'block';
             });
@@ -948,6 +980,8 @@
                     } else if (listEl.style.display !== 'none' && items.length === 1) {
                         e.preventDefault();
                         selectOperatorOption(items[0].dataset.value || '');
+                    } else {
+                        e.preventDefault();
                     }
                 } else if (e.key === 'Escape') {
                     closeOperatorDropdown();
@@ -968,18 +1002,12 @@
 
             const opSet = new Set();
             if (loc && plant) {
-                let hasConfiguredForPlant = false;
+                // Always include the official plant operator list so every provided name appears,
+                // and merge any additional operators configured in Settings -> Plant-wise Operators.
+                collectOperatorsFromBucket(DEFAULT_OPERATORS_BY_PLANT_QR, loc, plant, opSet);
                 if (__qrCfg && __qrCfg.operatorsByPlant) {
-                    hasConfiguredForPlant = collectOperatorsFromBucket(__qrCfg.operatorsByPlant, loc, plant, opSet);
+                    collectOperatorsFromBucket(__qrCfg.operatorsByPlant, loc, plant, opSet);
                 }
-                if (!hasConfiguredForPlant) {
-                    collectOperatorsFromBucket(DEFAULT_OPERATORS_BY_PLANT_QR, loc, plant, opSet);
-                }
-                if (__qrCfg && __qrCfg.operatorsFromData) {
-                    collectOperatorsFromBucket(__qrCfg.operatorsFromData, loc, plant, opSet);
-                }
-                const cacheKey = `${canonicalLocName(loc)}||${plantMatchTokenQr(canonicalPlantNameQr(plant))}`;
-                (__qrFirebaseOpsCache[cacheKey] || []).forEach((op) => opSet.add(op));
             }
 
             __currentPlantOperators = Array.from(opSet).sort((a, b) => a.localeCompare(b));
@@ -987,60 +1015,29 @@
                 searchEl.placeholder = 'First select Plant';
                 searchEl.value = '';
                 hiddenEl.value = '';
+                searchEl.setCustomValidity('');
                 __currentPlantOperators = [];
                 closeOperatorDropdown();
                 return;
             }
             searchEl.placeholder = __currentPlantOperators.length
-                ? `Search or select operator (${__currentPlantOperators.length})...`
-                : 'Type operator name...';
+                ? `Search & select operator (${__currentPlantOperators.length})...`
+                : 'No operators configured for this Plant';
 
-            if (prevVal && __currentPlantOperators.includes(prevVal)) {
-                searchEl.value = prevVal;
-                hiddenEl.value = prevVal;
-            } else if (!prevVal) {
+            const prevMatch = prevVal ? __currentPlantOperators.find((op) => op.toLowerCase() === prevVal.toLowerCase()) : '';
+            if (prevMatch) {
+                searchEl.value = prevMatch;
+                hiddenEl.value = prevMatch;
+                searchEl.setCustomValidity('');
+            } else {
                 searchEl.value = '';
                 hiddenEl.value = '';
+                searchEl.setCustomValidity('');
             }
             const listEl = document.getElementById('operatorDropdownList');
             if (listEl && listEl.style.display !== 'none') {
                 renderOperatorDropdownList(searchEl.value);
             }
-            void loadPuneOperatorsFromFirebase(loc, plant);
-        }
-        async function loadPuneOperatorsFromFirebase(location, plant) {
-            if (canonicalLocName(location) !== 'pune' || !plant || !firebaseReady || !window.firebaseDatabase) return;
-            const canonPlant = canonicalPlantNameQr(plant);
-            const cacheKey = `pune||${plantMatchTokenQr(canonPlant)}`;
-            if (__qrFirebaseOpsCache[cacheKey]) return;
-            try {
-                const ops = new Set();
-                const segSnap = await window.dbGet(window.dbRef(window.firebaseDatabase, `leakageReportsByPlant/${canonPlant}`));
-                if (segSnap.exists()) {
-                    const val = segSnap.val() || {};
-                    Object.keys(val).forEach((k) => {
-                        const r = val[k] || {};
-                        const op = normalizeOperatorNameQr(r.operatorName || '', r.plant || canonPlant, 'Pune');
-                        if (op && op.toLowerCase() !== 'unknown' && op !== '-') ops.add(op);
-                    });
-                }
-                const legSnap = await window.dbGet(window.dbRef(window.firebaseDatabase, 'leakageReports'));
-                if (legSnap.exists()) {
-                    const leg = legSnap.val() || {};
-                    Object.keys(leg).forEach((k) => {
-                        const r = leg[k] || {};
-                        if (canonicalPlantNameQr(r.plant || 'PGTL').toLowerCase() !== canonPlant.toLowerCase()) return;
-                        const op = normalizeOperatorNameQr(r.operatorName || '', r.plant || canonPlant, 'Pune');
-                        if (op && op.toLowerCase() !== 'unknown' && op !== '-') ops.add(op);
-                    });
-                }
-                __qrFirebaseOpsCache[cacheKey] = Array.from(ops).sort((a, b) => a.localeCompare(b));
-                const curLoc = document.getElementById('locationLockedVal')?.value || document.getElementById('location')?.value || '';
-                const curPlant = document.getElementById('plantLockedVal')?.value || document.getElementById('plant')?.value || '';
-                if (canonicalLocName(curLoc) === 'pune' && plantMatchTokenQr(canonicalPlantNameQr(curPlant)) === plantMatchTokenQr(canonPlant) && __qrFirebaseOpsCache[cacheKey].length) {
-                    populateOperatorSelect();
-                }
-            } catch (_) {}
         }
         const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
         function normalizeEmail(v){ return String(v || '').trim().toLowerCase(); }
@@ -1969,7 +1966,10 @@ Copper: {
             document.getElementById('leakageForm').reset();
             const opSearch = document.getElementById('operatorSearchInput');
             const opHidden = document.getElementById('operatorName');
-            if (opSearch) opSearch.value = '';
+            if (opSearch) {
+                opSearch.value = '';
+                opSearch.setCustomValidity('');
+            }
             if (opHidden) opHidden.value = '';
             closeOperatorDropdown();
             document.getElementById('productionLine').innerHTML = '<option value="">First select Product Name</option>';
@@ -2026,12 +2026,29 @@ Copper: {
                 if (!Number.isInteger(quantityVal) || quantityVal < 1 || quantityVal > 5) {
                     throw new Error('Quantity must be a whole number from 1 to 5.');
                 }
-                const opHiddenVal = String(document.getElementById("operatorName")?.value || '').trim();
-                const opSearchVal = String(document.getElementById("operatorSearchInput")?.value || '').trim();
+                const opSearchEl = document.getElementById("operatorSearchInput");
+                const opHiddenEl = document.getElementById("operatorName");
+                const opHiddenVal = String(opHiddenEl?.value || '').trim();
+                const opSearchVal = String(opSearchEl?.value || '').trim();
                 const rawOpCandidate = opHiddenVal || opSearchVal;
+                if (!rawOpCandidate) {
+                    if (opSearchEl) {
+                        opSearchEl.setCustomValidity('Operator Name is required.');
+                        opSearchEl.reportValidity();
+                    }
+                    throw new Error('Operator Name is required.');
+                }
                 const matchedOp = __currentPlantOperators.find((op) => op.toLowerCase() === rawOpCandidate.toLowerCase());
-                const rawOperatorName = matchedOp || rawOpCandidate;
-                const finalOperatorName = normalizeOperatorNameQr(rawOperatorName, selectedPlant, selectedLocation);
+                if (!matchedOp) {
+                    if (opSearchEl) {
+                        opSearchEl.value = '';
+                        if (opHiddenEl) opHiddenEl.value = '';
+                        opSearchEl.setCustomValidity('Please select Operator Name from the list only. Extra names are not allowed.');
+                        opSearchEl.reportValidity();
+                    }
+                    throw new Error('Please select a valid Operator Name from the list only.');
+                }
+                const finalOperatorName = normalizeOperatorNameQr(matchedOp, selectedPlant, selectedLocation);
                 if (!finalOperatorName) {
                     throw new Error('Operator Name is required.');
                 }

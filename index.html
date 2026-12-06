@@ -1257,11 +1257,12 @@
                   <th>Rank</th>
                   <th>Brazer</th>
                   <th>Total</th>
-                  <th id="month1Header">Jan-26</th>
-                  <th id="month2Header">Dec-25</th>
-                  <th id="month3Header">Nov-25</th>
-                  <th id="month4Header">Oct-25</th>
-                  <th id="month5Header">Sep-25</th>
+                  <th id="month1Header">Dec 26</th>
+                  <th id="month2Header">Nov 26</th>
+                  <th id="month3Header">Oct 26</th>
+                  <th id="month4Header">Sep 26</th>
+                  <th id="month5Header">Aug 26</th>
+                  <th id="month6Header">Jul 26</th>
                 </tr>
               </thead>
               <tbody id="leaderboardTable"></tbody>
@@ -6432,37 +6433,38 @@
 
     function updateOperatorLeaderboard() {
       const data = getFilteredData();
-      // Get last 6 months
-      const now = new Date();
+      // Get last 6 months (anchored safely on the 1st of each month)
+      const anchor = getEffectiveAnchorDate();
       const months = [];
 
       for (let i = 0; i < 6; i++) {
-        const monthDate = new Date(now);
-        monthDate.setMonth(monthDate.getMonth() - i);
-        monthDate.setDate(1);
-        monthDate.setHours(0, 0, 0, 0);
-
-        const monthEnd = new Date(monthDate);
-        monthEnd.setMonth(monthEnd.getMonth() + 1);
-        monthEnd.setDate(0);
-        monthEnd.setHours(23, 59, 59, 999);
-
+        const monthDate = new Date(anchor.getFullYear(), anchor.getMonth() - i, 1, 0, 0, 0, 0);
+        const monthEnd = new Date(anchor.getFullYear(), anchor.getMonth() - i + 1, 0, 23, 59, 59, 999);
         const monthName = monthDate.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-
         months.push({ start: monthDate, end: monthEnd, name: monthName });
       }
 
-      // Update month headers
-      document.getElementById('month1Header').textContent = months[0].name;
-      document.getElementById('month2Header').textContent = months[1].name;
-      document.getElementById('month3Header').textContent = months[2].name;
-      document.getElementById('month4Header').textContent = months[3].name;
-      document.getElementById('month5Header').textContent = months[4].name;
+      // Update all 6 month headers
+      for (let i = 0; i < 6; i++) {
+        const hdr = document.getElementById(`month${i + 1}Header`);
+        if (hdr) hdr.textContent = months[i].name;
+      }
 
-      // Calculate operator data with plant info
+      // Calculate operator data strictly within the displayed 6-month window so Total == sum(months[0..5])
       const operatorData = {};
 
       data.forEach(d => {
+        const ts = toDate(d.timestamp);
+        if (!ts) return;
+        let matchedIdx = -1;
+        for (let i = 0; i < 6; i++) {
+          if (ts >= months[i].start && ts <= months[i].end) {
+            matchedIdx = i;
+            break;
+          }
+        }
+        if (matchedIdx < 0) return;
+
         const op = normalizeOperatorName(d.operatorName, d.plant, d.location) || 'NA';
         const plant = d.plant || 'Unknown';
         const key = `${op}|||${plant}`; // Unique key for operator + plant
@@ -6472,28 +6474,17 @@
         }
 
         const qty = reportQuantity(d);
+        operatorData[key].months[matchedIdx] += qty;
         operatorData[key].total += qty;
-
-        // Check which month this entry belongs to
-        const ts = toDate(d.timestamp);
-        if (ts) {
-          for (let i = 0; i < 6; i++) {
-            if (ts >= months[i].start && ts <= months[i].end) {
-              operatorData[key].months[i] += qty;
-
-              // Add to last 2 months count (months 0, 1)
-              if (i < 2) {
-                operatorData[key].last2Months += qty;
-              }
-              break;
-            }
-          }
+        if (matchedIdx < 2) {
+          operatorData[key].last2Months += qty;
         }
       });
 
-      // Sort by LAST 2 MONTHS total (descending) and take top 5
+      // Sort by 6-month Total (descending), with last 2 months & name as tie-breakers, and take top 5
       const sorted = Object.values(operatorData)
-        .sort((a, b) => b.last2Months - a.last2Months)
+        .filter(item => item.total > 0)
+        .sort((a, b) => (b.total - a.total) || (b.last2Months - a.last2Months) || a.operator.localeCompare(b.operator))
         .slice(0, 5);
 
       // Populate table
@@ -6513,6 +6504,7 @@
           <td>${item.months[2]}</td>
           <td>${item.months[3]}</td>
           <td>${item.months[4]}</td>
+          <td>${item.months[5]}</td>
         `;
       });
     }
