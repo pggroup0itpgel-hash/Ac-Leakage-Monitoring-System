@@ -35,6 +35,67 @@ const TAB = {
   operatorAliases: 'operator_aliases'
 };
 
+const DEFAULT_OPERATORS_BY_PLANT = {
+  BHIWADI: {
+    'NGM(4020)': [
+      'Abhishek', 'Amit', 'Amit Kumar', 'Anil', 'Antima', 'Anuj', 'Arvind', 'Ashish', 'Badal', 'Basant Pandey',
+      'Bhupendra', 'Deepak', 'Deepshika', 'Dev Singh', 'Dharmendra', 'Dinesh', 'Dinesh Kumar', 'Durgesh',
+      'Ghanshyam', 'Harsh', 'Himanshu', 'Jagnarayan', 'Jitendra', 'Kaushal', 'Lalit', 'Mahesh', 'Manish',
+      'Mohit', 'Mukesh', 'Narendra', 'Nitesh', 'Parvez', 'Pawan', 'Pinku', 'Pintu', 'Radhe', 'Rahul', 'Raju',
+      'Ramesh', 'Ritesh', 'Ritik', 'Rohan', 'Rohit', 'Roshan', 'Santosh', 'Satish', 'Satyendra', 'Sonu',
+      'Sumit', 'Suraj', 'Suresh', 'Tarun', 'Tarun Pandey', 'Umesh', 'Vikas', 'Vikash', 'Vinod', 'Visamber',
+      'Vishal', 'Yuvraj'
+    ],
+    'PGTL(2040)': [
+      'Abhishek', 'Amrit', 'Anikesh', 'Anish', 'Anish Prakash', 'Anjali', 'Anurag', 'Bhagwati', 'Brajesh',
+      'Chhotelal', 'Dip Raj', 'Divakar', 'Gautam', 'Guddi', 'Hari Ram', 'Harpet', 'Jaypal', 'Jitendra',
+      'Jitendra Kumar', 'Kuldeep', 'Kushum', 'Lalita', 'Laxman', 'Manish', 'Mukesh', 'Mukesh Kumar', 'Neeraj',
+      'Nitesh', 'Pankaj', 'Prem Pal', 'Priyanshu', 'Rahul', 'Rajesh', 'Rajesh Kumar', 'Raju', 'Ravi', 'Reetesh',
+      'Rishu', 'Rohit', 'Roshan', 'Sachin', 'Sharmila', 'Shivam', 'SK', 'Sonu', 'Sunita', 'Suraj', 'Tinku',
+      'Umesh', 'Vijay', 'Vikas', 'Vikas Kumar', 'Vikash', 'Vikash Kumar', 'Vipin'
+    ]
+  },
+  Pune: {
+    NGM: [
+      'Aakash', 'Abhi Singh', 'Abhinandan', 'Abhinandan Singh', 'Aditya', 'Aditya Deshmukh', 'Ajay',
+      'Akash Paswan', 'Akshay', 'Aman', 'Aman Kumar', 'Amit', 'Anjum Sheikh', 'Arjun', 'Arun', 'Arun Kumar',
+      'Asha', 'Ashish', 'Avinash', 'Bablu', 'Badal', 'Balbir', 'Baliram', 'Balram Thakur', 'Balveer Singh',
+      'Barman', 'Bhagwat', 'Bharman Kumar', 'Bhola', 'Bhulan Yadav', 'Bhupesh', 'Bhushan', 'Bhushan Lal',
+      'Chandan', 'Chandan Kumar', 'Chhotu', 'Chikku', 'Deepak', 'Deshmukh', 'Deva', 'Devkumar', 'Dushyant',
+      'Ganesh', 'Gauri Shankar', 'Goutam Kumar', 'Govind', 'Guddu', 'Gulshan', 'Gulshan Kumar', 'Hanuman',
+      'Harishankar', 'Harpal', 'Hasan', 'Jitendra', 'Jitendra Nigam', 'Karan Yadav', 'Kundan', 'Lavkush',
+      'Mangesh', 'Manish', 'Manjeet', 'Manjeet Rawat', 'Mayur', 'MD Sufiyan', 'Mofijul', 'Mukesh', 'Nagendra',
+      'Nameez', 'Namesh', 'Nandlal', 'Narendra', 'Naveen', 'Nitesh', 'Om Prakash', 'Pankaj', 'Pankaj Das',
+      'Pappu', 'Pawan', 'Pintu', 'Popat', 'Pradeep', 'Prashant', 'Praveen', 'Prem', 'Rahul', 'Rajesh Jha',
+      'Rajnish', 'Rakesh', 'Ram', 'Rama', 'Ramchandra', 'Ramesh', 'Rameshwar', 'Ramya', 'Rava', 'Ravan',
+      'Ravi', 'Rinku', 'Rinku Devi', 'Robine', 'Roman', 'Roman Lal', 'Sagar', 'Sajid', 'Sandeep', 'Sanjay',
+      'Sanjeev', 'Saroj', 'Sartaj', 'Sarwan', 'Sateer Ahmed', 'Satendra', 'Sathyabhan', 'Satish',
+      'Satya Prabha Panda', 'Satyabrata Panda', 'Satyam', 'Saurabh', 'Shabbir', 'Shani', 'Shankar',
+      'Shiv Kumar', 'Shiva', 'Shyam', 'Shyam Kumar', 'Sohail', 'Sufiyan', 'Sujit', 'Sunny', 'Suraj',
+      'Surendra', 'Suresh', 'Swapnil Bade', 'Swatantra', 'Swatantra Nigam', 'Tinku', 'Tirendar', 'Toofan',
+      'Vicky', 'Vikas', 'Vikash', 'Vikram', 'Vimal', 'Vishal', 'Vishwakarma', 'Yogesh', 'Yogesh Jagrap'
+    ],
+    PGTL: [
+      'Aakash', 'Abhay', 'Abhay Gupta', 'Akash Paswan', 'Akram', 'Akram Kumar', 'Aman', 'Amit', 'Amit Murmu',
+      'Amrish', 'Ankit', 'Ankit Pandey', 'Anup', 'Anup Kumar', 'Arjun', 'Arun', 'Arun Kumar', 'Avinash',
+      'Bablu', 'Badal', 'Badal Kumar', 'Balbir', 'Balbir Singh', 'Baliram', 'Baliram Thakur', 'Balram',
+      'Balram Thakur', 'Bhavesh', 'Bhim', 'Bhola', 'Chandan', 'Chhotu', 'Chotu Kumar', 'Deepak',
+      'Deepak Singh', 'Deepu', 'Devidin', 'Dheeraj', 'Dipanshu', 'Durgesh', 'Eaklak', 'Ganesh', 'Govind',
+      'Guddu', 'Gulshan', 'Gulshan Kumar', 'Harishankar', 'Harpal', 'Hasan', 'Indea Seah', 'Indrajeet',
+      'Jitendra', 'Kamal', 'Kamal Singh', 'Kamesur', 'Karan', 'Karod', 'Lal Singh', 'Manish', 'Manjeet',
+      'Mofijul', 'Mukesh', 'Nagendra', 'Nandkishor', 'Nandlal', 'Nitesh', 'Nitish', 'Om Prakash', 'Pankaj',
+      'Pappu', 'Pawan', 'Pintu', 'Pradeep', 'Prakash', 'Prashant', 'Prathum', 'Prem', 'Premchand',
+      'Purpraful', 'Raghuvir', 'Rahul', 'Rajesh', 'Rajesh Jha', 'Rajnish', 'Rakesh', 'Ram', 'Ramchandra',
+      'Rameshwar Khade', 'Ramkesh', 'Ravi', 'Ravindra', 'Rinki', 'Rinku', 'Rinku Devi', 'Ritesh', 'Rupesh',
+      'Sachin', 'Sahil', 'Sajit Kumar', 'Sambhu', 'Sams Nizami', 'Sandeep', 'Sandeep Singh', 'Sanjay',
+      'Sanni', 'Sartaj', 'Sarwan', 'Sarven Kumar', 'Satendra', 'Satish', 'Satyam', 'Shailendra', 'Shankar',
+      'Shashussani', 'Shiv Kumar', 'Shiva', 'Shivshankar', 'Shubham', 'Siddharth', 'Sohail', 'Sujit',
+      'Sundarlal', 'Suraj', 'Surendra', 'Surendra Kumar', 'Tinku', 'Varman', 'Vicky', 'Vikas', 'Vikash',
+      'Vikram', 'Vishal', 'Vishwakarma'
+    ]
+  }
+};
+
 function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
@@ -691,7 +752,19 @@ function getConfig_(payload) {
   }
   config.operatorsByPlant = {};
   const opSh = ensureTab_(TAB.operatorsByPlant, ['location', 'plant', 'operatorsCsv', 'updatedAt']);
-  const opRows = opSh.getDataRange().getValues();
+  let opRows = opSh.getDataRange().getValues();
+  if (opRows.length <= 1) {
+    Object.keys(DEFAULT_OPERATORS_BY_PLANT).forEach(function(defLoc) {
+      const pMap = DEFAULT_OPERATORS_BY_PLANT[defLoc] || {};
+      Object.keys(pMap).forEach(function(defPlant) {
+        const list = pMap[defPlant] || [];
+        if (list.length) {
+          opSh.appendRow([defLoc, defPlant, list.join(','), new Date()]);
+        }
+      });
+    });
+    opRows = opSh.getDataRange().getValues();
+  }
   for (let i = 1; i < opRows.length; i++) {
     const loc = String(opRows[i][0] || '').trim() || '*';
     const plant = String(opRows[i][1] || '').trim();

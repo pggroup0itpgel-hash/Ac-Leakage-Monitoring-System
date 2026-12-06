@@ -225,6 +225,70 @@
             outline: none;
             border-color: #667eea;
         }
+
+        .searchable-select {
+            position: relative;
+            width: 100%;
+        }
+
+        .searchable-select input {
+            width: 100%;
+            padding-right: 34px;
+        }
+
+        .searchable-select-arrow {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            pointer-events: none;
+            color: #666;
+            font-size: 12px;
+        }
+
+        .searchable-dropdown-list {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            max-height: 230px;
+            overflow-y: auto;
+            background: #ffffff;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+            z-index: 999;
+        }
+
+        .searchable-dropdown-item {
+            padding: 10px 12px;
+            font-size: 14px;
+            color: #1e293b;
+            cursor: pointer;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .searchable-dropdown-item:last-child {
+            border-bottom: none;
+        }
+
+        .searchable-dropdown-item:hover,
+        .searchable-dropdown-item.highlighted {
+            background: #eef2ff;
+            color: #3730a3;
+        }
+
+        .searchable-dropdown-item.other-opt {
+            font-weight: 600;
+            color: #4f46e5;
+            background: #f8fafc;
+        }
+
+        .searchable-dropdown-empty {
+            padding: 10px 12px;
+            font-size: 13px;
+            color: #64748b;
+        }
         
         .component-section {
             background: #f8f9fa;
@@ -498,10 +562,12 @@
 
                     <div class="form-group">
                         <label>Operator Name *</label>
-                        <select id="operatorName" onchange="onOperatorSelectChange()" required>
-                            <option value="">Select Operator</option>
-                        </select>
-                        <input type="text" id="operatorNameCustom" placeholder="Enter operator name" style="display:none;margin-top:8px;">
+                        <div class="searchable-select" id="operatorSelectWrap">
+                            <input type="text" id="operatorSearchInput" placeholder="Search or select operator..." autocomplete="off" required>
+                            <span class="searchable-select-arrow">&#9662;</span>
+                            <input type="hidden" id="operatorName" value="">
+                            <div id="operatorDropdownList" class="searchable-dropdown-list" style="display:none;"></div>
+                        </div>
                     </div>
 
                     <div class="form-group">
@@ -638,6 +704,68 @@
         let __qrCfg = null;
         let __qrLocked = false;
         const __qrFirebaseOpsCache = {};
+        let __currentPlantOperators = [];
+        let __opHighlightIndex = -1;
+        const DEFAULT_OPERATORS_BY_PLANT_QR = {
+            BHIWADI: {
+                'NGM(4020)': [
+                    'Abhishek', 'Amit', 'Amit Kumar', 'Anil', 'Antima', 'Anuj', 'Arvind', 'Ashish', 'Badal', 'Basant Pandey',
+                    'Bhupendra', 'Deepak', 'Deepshika', 'Dev Singh', 'Dharmendra', 'Dinesh', 'Dinesh Kumar', 'Durgesh',
+                    'Ghanshyam', 'Harsh', 'Himanshu', 'Jagnarayan', 'Jitendra', 'Kaushal', 'Lalit', 'Mahesh', 'Manish',
+                    'Mohit', 'Mukesh', 'Narendra', 'Nitesh', 'Parvez', 'Pawan', 'Pinku', 'Pintu', 'Radhe', 'Rahul', 'Raju',
+                    'Ramesh', 'Ritesh', 'Ritik', 'Rohan', 'Rohit', 'Roshan', 'Santosh', 'Satish', 'Satyendra', 'Sonu',
+                    'Sumit', 'Suraj', 'Suresh', 'Tarun', 'Tarun Pandey', 'Umesh', 'Vikas', 'Vikash', 'Vinod', 'Visamber',
+                    'Vishal', 'Yuvraj'
+                ],
+                'PGTL(2040)': [
+                    'Abhishek', 'Amrit', 'Anikesh', 'Anish', 'Anish Prakash', 'Anjali', 'Anurag', 'Bhagwati', 'Brajesh',
+                    'Chhotelal', 'Dip Raj', 'Divakar', 'Gautam', 'Guddi', 'Hari Ram', 'Harpet', 'Jaypal', 'Jitendra',
+                    'Jitendra Kumar', 'Kuldeep', 'Kushum', 'Lalita', 'Laxman', 'Manish', 'Mukesh', 'Mukesh Kumar', 'Neeraj',
+                    'Nitesh', 'Pankaj', 'Prem Pal', 'Priyanshu', 'Rahul', 'Rajesh', 'Rajesh Kumar', 'Raju', 'Ravi', 'Reetesh',
+                    'Rishu', 'Rohit', 'Roshan', 'Sachin', 'Sharmila', 'Shivam', 'SK', 'Sonu', 'Sunita', 'Suraj', 'Tinku',
+                    'Umesh', 'Vijay', 'Vikas', 'Vikas Kumar', 'Vikash', 'Vikash Kumar', 'Vipin'
+                ]
+            },
+            Pune: {
+                NGM: [
+                    'Aakash', 'Abhi Singh', 'Abhinandan', 'Abhinandan Singh', 'Aditya', 'Aditya Deshmukh', 'Ajay',
+                    'Akash Paswan', 'Akshay', 'Aman', 'Aman Kumar', 'Amit', 'Anjum Sheikh', 'Arjun', 'Arun', 'Arun Kumar',
+                    'Asha', 'Ashish', 'Avinash', 'Bablu', 'Badal', 'Balbir', 'Baliram', 'Balram Thakur', 'Balveer Singh',
+                    'Barman', 'Bhagwat', 'Bharman Kumar', 'Bhola', 'Bhulan Yadav', 'Bhupesh', 'Bhushan', 'Bhushan Lal',
+                    'Chandan', 'Chandan Kumar', 'Chhotu', 'Chikku', 'Deepak', 'Deshmukh', 'Deva', 'Devkumar', 'Dushyant',
+                    'Ganesh', 'Gauri Shankar', 'Goutam Kumar', 'Govind', 'Guddu', 'Gulshan', 'Gulshan Kumar', 'Hanuman',
+                    'Harishankar', 'Harpal', 'Hasan', 'Jitendra', 'Jitendra Nigam', 'Karan Yadav', 'Kundan', 'Lavkush',
+                    'Mangesh', 'Manish', 'Manjeet', 'Manjeet Rawat', 'Mayur', 'MD Sufiyan', 'Mofijul', 'Mukesh', 'Nagendra',
+                    'Nameez', 'Namesh', 'Nandlal', 'Narendra', 'Naveen', 'Nitesh', 'Om Prakash', 'Pankaj', 'Pankaj Das',
+                    'Pappu', 'Pawan', 'Pintu', 'Popat', 'Pradeep', 'Prashant', 'Praveen', 'Prem', 'Rahul', 'Rajesh Jha',
+                    'Rajnish', 'Rakesh', 'Ram', 'Rama', 'Ramchandra', 'Ramesh', 'Rameshwar', 'Ramya', 'Rava', 'Ravan',
+                    'Ravi', 'Rinku', 'Rinku Devi', 'Robine', 'Roman', 'Roman Lal', 'Sagar', 'Sajid', 'Sandeep', 'Sanjay',
+                    'Sanjeev', 'Saroj', 'Sartaj', 'Sarwan', 'Sateer Ahmed', 'Satendra', 'Sathyabhan', 'Satish',
+                    'Satya Prabha Panda', 'Satyabrata Panda', 'Satyam', 'Saurabh', 'Shabbir', 'Shani', 'Shankar',
+                    'Shiv Kumar', 'Shiva', 'Shyam', 'Shyam Kumar', 'Sohail', 'Sufiyan', 'Sujit', 'Sunny', 'Suraj',
+                    'Surendra', 'Suresh', 'Swapnil Bade', 'Swatantra', 'Swatantra Nigam', 'Tinku', 'Tirendar', 'Toofan',
+                    'Vicky', 'Vikas', 'Vikash', 'Vikram', 'Vimal', 'Vishal', 'Vishwakarma', 'Yogesh', 'Yogesh Jagrap'
+                ],
+                PGTL: [
+                    'Aakash', 'Abhay', 'Abhay Gupta', 'Akash Paswan', 'Akram', 'Akram Kumar', 'Aman', 'Amit', 'Amit Murmu',
+                    'Amrish', 'Ankit', 'Ankit Pandey', 'Anup', 'Anup Kumar', 'Arjun', 'Arun', 'Arun Kumar', 'Avinash',
+                    'Bablu', 'Badal', 'Badal Kumar', 'Balbir', 'Balbir Singh', 'Baliram', 'Baliram Thakur', 'Balram',
+                    'Balram Thakur', 'Bhavesh', 'Bhim', 'Bhola', 'Chandan', 'Chhotu', 'Chotu Kumar', 'Deepak',
+                    'Deepak Singh', 'Deepu', 'Devidin', 'Dheeraj', 'Dipanshu', 'Durgesh', 'Eaklak', 'Ganesh', 'Govind',
+                    'Guddu', 'Gulshan', 'Gulshan Kumar', 'Harishankar', 'Harpal', 'Hasan', 'Indea Seah', 'Indrajeet',
+                    'Jitendra', 'Kamal', 'Kamal Singh', 'Kamesur', 'Karan', 'Karod', 'Lal Singh', 'Manish', 'Manjeet',
+                    'Mofijul', 'Mukesh', 'Nagendra', 'Nandkishor', 'Nandlal', 'Nitesh', 'Nitish', 'Om Prakash', 'Pankaj',
+                    'Pappu', 'Pawan', 'Pintu', 'Pradeep', 'Prakash', 'Prashant', 'Prathum', 'Prem', 'Premchand',
+                    'Purpraful', 'Raghuvir', 'Rahul', 'Rajesh', 'Rajesh Jha', 'Rajnish', 'Rakesh', 'Ram', 'Ramchandra',
+                    'Rameshwar Khade', 'Ramkesh', 'Ravi', 'Ravindra', 'Rinki', 'Rinku', 'Rinku Devi', 'Ritesh', 'Rupesh',
+                    'Sachin', 'Sahil', 'Sajit Kumar', 'Sambhu', 'Sams Nizami', 'Sandeep', 'Sandeep Singh', 'Sanjay',
+                    'Sanni', 'Sartaj', 'Sarwan', 'Sarven Kumar', 'Satendra', 'Satish', 'Satyam', 'Shailendra', 'Shankar',
+                    'Shashussani', 'Shiv Kumar', 'Shiva', 'Shivshankar', 'Shubham', 'Siddharth', 'Sohail', 'Sujit',
+                    'Sundarlal', 'Suraj', 'Surendra', 'Surendra Kumar', 'Tinku', 'Varman', 'Vicky', 'Vikas', 'Vikash',
+                    'Vikram', 'Vishal', 'Vishwakarma'
+                ]
+            }
+        };
         function canonicalLocName(v) {
             return String(v || '').trim().toLowerCase();
         }
@@ -649,6 +777,9 @@
             if (token === 'PGTL') return 'PGTL';
             if (token.startsWith('PLANT2') || token === 'PLANTII') return 'Plant-2';
             return raw;
+        }
+        function plantMatchTokenQr(value) {
+            return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
         }
         function normalizeOperatorNameQr(rawName, plant, location) {
             const cleaned = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
@@ -672,14 +803,16 @@
             return cleaned;
         }
         function collectOperatorsFromBucket(bucket, location, plant, outSet) {
-            if (!bucket || typeof bucket !== 'object') return;
+            if (!bucket || typeof bucket !== 'object') return false;
             const normLoc = canonicalLocName(location);
-            const canonPlant = canonicalPlantNameQr(plant).toLowerCase();
+            const targetTok = plantMatchTokenQr(canonicalPlantNameQr(plant));
+            let matched = false;
             Object.keys(bucket).forEach((locKey) => {
                 if (locKey !== '*' && normLoc && canonicalLocName(locKey) !== normLoc) return;
                 const pMap = bucket[locKey];
                 if (Array.isArray(pMap)) {
-                    if (canonicalPlantNameQr(locKey).toLowerCase() === canonPlant) {
+                    if (plantMatchTokenQr(canonicalPlantNameQr(locKey)) === targetTok) {
+                        matched = true;
                         pMap.forEach((op) => {
                             const norm = normalizeOperatorNameQr(op, plant, location);
                             if (norm && norm.toLowerCase() !== 'unknown' && norm !== '-') outSet.add(norm);
@@ -689,7 +822,8 @@
                 }
                 if (!pMap || typeof pMap !== 'object') return;
                 Object.keys(pMap).forEach((pKey) => {
-                    if (canonicalPlantNameQr(pKey).toLowerCase() !== canonPlant) return;
+                    if (plantMatchTokenQr(canonicalPlantNameQr(pKey)) !== targetTok) return;
+                    matched = true;
                     const arr = Array.isArray(pMap[pKey]) ? pMap[pKey] : [];
                     arr.forEach((op) => {
                         const norm = normalizeOperatorNameQr(op, plant, location);
@@ -697,74 +831,187 @@
                     });
                 });
             });
+            return matched;
         }
-        function onOperatorSelectChange() {
-            const sel = document.getElementById('operatorName');
-            const custom = document.getElementById('operatorNameCustom');
-            if (!sel || !custom) return;
-            if (sel.value === '__OTHER__') {
-                custom.style.display = 'block';
-                custom.required = true;
+        function renderOperatorDropdownList(filterText) {
+            const listEl = document.getElementById('operatorDropdownList');
+            const searchEl = document.getElementById('operatorSearchInput');
+            const hiddenEl = document.getElementById('operatorName');
+            if (!listEl || !searchEl || !hiddenEl) return;
+
+            const q = String(filterText !== undefined ? filterText : searchEl.value || '').trim();
+            const qLow = q.toLowerCase();
+            const filtered = qLow
+                ? __currentPlantOperators.filter((op) => op.toLowerCase().includes(qLow))
+                : __currentPlantOperators.slice();
+
+            listEl.innerHTML = '';
+            __opHighlightIndex = -1;
+
+            if (!filtered.length && !q) {
+                const empty = document.createElement('div');
+                empty.className = 'searchable-dropdown-empty';
+                empty.textContent = 'Type operator name to add or search...';
+                listEl.appendChild(empty);
             } else {
-                custom.style.display = 'none';
-                custom.required = false;
-                custom.value = '';
+                filtered.forEach((op) => {
+                    const item = document.createElement('div');
+                    item.className = 'searchable-dropdown-item';
+                    item.textContent = op;
+                    item.dataset.value = op;
+                    item.addEventListener('pointerdown', (e) => {
+                        e.preventDefault();
+                        selectOperatorOption(op);
+                    });
+                    listEl.appendChild(item);
+                });
+            }
+
+            const exactMatch = __currentPlantOperators.some((op) => op.toLowerCase() === qLow);
+            if (q && !exactMatch) {
+                const customItem = document.createElement('div');
+                customItem.className = 'searchable-dropdown-item other-opt';
+                customItem.textContent = `+ Use "${q}" (Other Operator)`;
+                customItem.dataset.value = q;
+                customItem.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    selectOperatorOption(q);
+                });
+                listEl.appendChild(customItem);
             }
         }
+        function selectOperatorOption(name) {
+            const searchEl = document.getElementById('operatorSearchInput');
+            const hiddenEl = document.getElementById('operatorName');
+            const listEl = document.getElementById('operatorDropdownList');
+            if (searchEl) searchEl.value = name || '';
+            if (hiddenEl) hiddenEl.value = name || '';
+            if (listEl) listEl.style.display = 'none';
+            __opHighlightIndex = -1;
+        }
+        function openOperatorDropdown() {
+            const listEl = document.getElementById('operatorDropdownList');
+            const searchEl = document.getElementById('operatorSearchInput');
+            if (!listEl || !searchEl) return;
+            const plant = document.getElementById('plantLockedVal')?.value || document.getElementById('plant')?.value || '';
+            if (!plant) return;
+            renderOperatorDropdownList(searchEl.value);
+            listEl.style.display = 'block';
+        }
+        function closeOperatorDropdown() {
+            const listEl = document.getElementById('operatorDropdownList');
+            if (listEl) listEl.style.display = 'none';
+            __opHighlightIndex = -1;
+        }
+        function initSearchableOperatorControl() {
+            const searchEl = document.getElementById('operatorSearchInput');
+            const hiddenEl = document.getElementById('operatorName');
+            const wrapEl = document.getElementById('operatorSelectWrap');
+            const listEl = document.getElementById('operatorDropdownList');
+            if (!searchEl || !hiddenEl || !wrapEl || !listEl || searchEl.dataset.bound === 'true') return;
+            searchEl.dataset.bound = 'true';
+
+            searchEl.addEventListener('focus', () => {
+                openOperatorDropdown();
+            });
+            searchEl.addEventListener('click', () => {
+                openOperatorDropdown();
+            });
+            searchEl.addEventListener('input', () => {
+                const val = searchEl.value;
+                const exact = __currentPlantOperators.find((op) => op.toLowerCase() === val.trim().toLowerCase());
+                hiddenEl.value = exact || val.trim();
+                renderOperatorDropdownList(val);
+                listEl.style.display = 'block';
+            });
+            searchEl.addEventListener('keydown', (e) => {
+                const items = Array.from(listEl.querySelectorAll('.searchable-dropdown-item'));
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (listEl.style.display === 'none') openOperatorDropdown();
+                    if (items.length) {
+                        __opHighlightIndex = (__opHighlightIndex + 1) % items.length;
+                        items.forEach((el, idx) => el.classList.toggle('highlighted', idx === __opHighlightIndex));
+                        items[__opHighlightIndex].scrollIntoView({ block: 'nearest' });
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (items.length) {
+                        __opHighlightIndex = (__opHighlightIndex - 1 + items.length) % items.length;
+                        items.forEach((el, idx) => el.classList.toggle('highlighted', idx === __opHighlightIndex));
+                        items[__opHighlightIndex].scrollIntoView({ block: 'nearest' });
+                    }
+                } else if (e.key === 'Enter') {
+                    if (listEl.style.display !== 'none' && __opHighlightIndex >= 0 && items[__opHighlightIndex]) {
+                        e.preventDefault();
+                        selectOperatorOption(items[__opHighlightIndex].dataset.value || '');
+                    } else if (listEl.style.display !== 'none' && items.length === 1) {
+                        e.preventDefault();
+                        selectOperatorOption(items[0].dataset.value || '');
+                    }
+                } else if (e.key === 'Escape') {
+                    closeOperatorDropdown();
+                }
+            });
+            document.addEventListener('pointerdown', (e) => {
+                if (!wrapEl.contains(e.target)) closeOperatorDropdown();
+            });
+        }
         function populateOperatorSelect() {
-            const sel = document.getElementById('operatorName');
-            const custom = document.getElementById('operatorNameCustom');
-            if (!sel) return;
+            initSearchableOperatorControl();
+            const searchEl = document.getElementById('operatorSearchInput');
+            const hiddenEl = document.getElementById('operatorName');
+            if (!searchEl || !hiddenEl) return;
             const loc = document.getElementById('locationLockedVal')?.value || document.getElementById('location')?.value || '';
             const plant = document.getElementById('plantLockedVal')?.value || document.getElementById('plant')?.value || '';
-            const prevVal = sel.value;
+            const prevVal = String(hiddenEl.value || searchEl.value || '').trim();
 
             const opSet = new Set();
             if (loc && plant) {
-                if (__qrCfg) {
-                    collectOperatorsFromBucket(__qrCfg.operatorsByPlant, loc, plant, opSet);
+                let hasConfiguredForPlant = false;
+                if (__qrCfg && __qrCfg.operatorsByPlant) {
+                    hasConfiguredForPlant = collectOperatorsFromBucket(__qrCfg.operatorsByPlant, loc, plant, opSet);
+                }
+                if (!hasConfiguredForPlant) {
+                    collectOperatorsFromBucket(DEFAULT_OPERATORS_BY_PLANT_QR, loc, plant, opSet);
+                }
+                if (__qrCfg && __qrCfg.operatorsFromData) {
                     collectOperatorsFromBucket(__qrCfg.operatorsFromData, loc, plant, opSet);
                 }
-                const cacheKey = `${canonicalLocName(loc)}||${canonicalPlantNameQr(plant).toLowerCase()}`;
+                const cacheKey = `${canonicalLocName(loc)}||${plantMatchTokenQr(canonicalPlantNameQr(plant))}`;
                 (__qrFirebaseOpsCache[cacheKey] || []).forEach((op) => opSet.add(op));
             }
 
-            const sortedOps = Array.from(opSet).sort((a, b) => a.localeCompare(b));
-            sel.innerHTML = '';
+            __currentPlantOperators = Array.from(opSet).sort((a, b) => a.localeCompare(b));
             if (!plant) {
-                sel.innerHTML = '<option value="">First select Plant</option>';
-                if (custom) { custom.style.display = 'none'; custom.required = false; }
+                searchEl.placeholder = 'First select Plant';
+                searchEl.value = '';
+                hiddenEl.value = '';
+                __currentPlantOperators = [];
+                closeOperatorDropdown();
                 return;
             }
-            const ph = document.createElement('option');
-            ph.value = '';
-            ph.textContent = sortedOps.length ? 'Select Operator' : 'No saved operators (enter manually)';
-            sel.appendChild(ph);
+            searchEl.placeholder = __currentPlantOperators.length
+                ? `Search or select operator (${__currentPlantOperators.length})...`
+                : 'Type operator name...';
 
-            sortedOps.forEach((op) => {
-                const o = document.createElement('option');
-                o.value = op;
-                o.textContent = op;
-                sel.appendChild(o);
-            });
-
-            const otherOpt = document.createElement('option');
-            otherOpt.value = '__OTHER__';
-            otherOpt.textContent = '+ Other (Enter manually)';
-            sel.appendChild(otherOpt);
-
-            if (prevVal && prevVal !== '__OTHER__' && sortedOps.includes(prevVal)) {
-                sel.value = prevVal;
-            } else if (!sortedOps.length) {
-                sel.value = '__OTHER__';
+            if (prevVal && __currentPlantOperators.includes(prevVal)) {
+                searchEl.value = prevVal;
+                hiddenEl.value = prevVal;
+            } else if (!prevVal) {
+                searchEl.value = '';
+                hiddenEl.value = '';
             }
-            onOperatorSelectChange();
+            const listEl = document.getElementById('operatorDropdownList');
+            if (listEl && listEl.style.display !== 'none') {
+                renderOperatorDropdownList(searchEl.value);
+            }
             void loadPuneOperatorsFromFirebase(loc, plant);
         }
         async function loadPuneOperatorsFromFirebase(location, plant) {
             if (canonicalLocName(location) !== 'pune' || !plant || !firebaseReady || !window.firebaseDatabase) return;
             const canonPlant = canonicalPlantNameQr(plant);
-            const cacheKey = `pune||${canonPlant.toLowerCase()}`;
+            const cacheKey = `pune||${plantMatchTokenQr(canonPlant)}`;
             if (__qrFirebaseOpsCache[cacheKey]) return;
             try {
                 const ops = new Set();
@@ -790,7 +1037,7 @@
                 __qrFirebaseOpsCache[cacheKey] = Array.from(ops).sort((a, b) => a.localeCompare(b));
                 const curLoc = document.getElementById('locationLockedVal')?.value || document.getElementById('location')?.value || '';
                 const curPlant = document.getElementById('plantLockedVal')?.value || document.getElementById('plant')?.value || '';
-                if (canonicalLocName(curLoc) === 'pune' && canonicalPlantNameQr(curPlant).toLowerCase() === canonPlant.toLowerCase() && __qrFirebaseOpsCache[cacheKey].length) {
+                if (canonicalLocName(curLoc) === 'pune' && plantMatchTokenQr(canonicalPlantNameQr(curPlant)) === plantMatchTokenQr(canonPlant) && __qrFirebaseOpsCache[cacheKey].length) {
                     populateOperatorSelect();
                 }
             } catch (_) {}
@@ -1720,12 +1967,11 @@ Copper: {
         // Clear form
         function clearForm() {
             document.getElementById('leakageForm').reset();
-            const opCustom = document.getElementById('operatorNameCustom');
-            if (opCustom) {
-                opCustom.value = '';
-                opCustom.style.display = 'none';
-                opCustom.required = false;
-            }
+            const opSearch = document.getElementById('operatorSearchInput');
+            const opHidden = document.getElementById('operatorName');
+            if (opSearch) opSearch.value = '';
+            if (opHidden) opHidden.value = '';
+            closeOperatorDropdown();
             document.getElementById('productionLine').innerHTML = '<option value="">First select Product Name</option>';
             document.getElementById('jointNumber').innerHTML = '<option value="">First select Product Name</option>';
             document.getElementById('jointDescription').style.display = 'none';
@@ -1780,9 +2026,11 @@ Copper: {
                 if (!Number.isInteger(quantityVal) || quantityVal < 1 || quantityVal > 5) {
                     throw new Error('Quantity must be a whole number from 1 to 5.');
                 }
-                const opSelVal = document.getElementById("operatorName").value;
-                const opCustomVal = String(document.getElementById("operatorNameCustom")?.value || '').trim();
-                const rawOperatorName = opSelVal === '__OTHER__' ? opCustomVal : opSelVal;
+                const opHiddenVal = String(document.getElementById("operatorName")?.value || '').trim();
+                const opSearchVal = String(document.getElementById("operatorSearchInput")?.value || '').trim();
+                const rawOpCandidate = opHiddenVal || opSearchVal;
+                const matchedOp = __currentPlantOperators.find((op) => op.toLowerCase() === rawOpCandidate.toLowerCase());
+                const rawOperatorName = matchedOp || rawOpCandidate;
                 const finalOperatorName = normalizeOperatorNameQr(rawOperatorName, selectedPlant, selectedLocation);
                 if (!finalOperatorName) {
                     throw new Error('Operator Name is required.');

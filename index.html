@@ -2283,10 +2283,90 @@
       fillSelect(document.getElementById('opPickPlant'), plants, 'Select plant');
       renderPlantOperatorsBox();
     }
+    const DEFAULT_OPERATORS_BY_PLANT_LOCAL = {
+      BHIWADI: {
+        'NGM(4020)': [
+          'Abhishek', 'Amit', 'Amit Kumar', 'Anil', 'Antima', 'Anuj', 'Arvind', 'Ashish', 'Badal', 'Basant Pandey',
+          'Bhupendra', 'Deepak', 'Deepshika', 'Dev Singh', 'Dharmendra', 'Dinesh', 'Dinesh Kumar', 'Durgesh',
+          'Ghanshyam', 'Harsh', 'Himanshu', 'Jagnarayan', 'Jitendra', 'Kaushal', 'Lalit', 'Mahesh', 'Manish',
+          'Mohit', 'Mukesh', 'Narendra', 'Nitesh', 'Parvez', 'Pawan', 'Pinku', 'Pintu', 'Radhe', 'Rahul', 'Raju',
+          'Ramesh', 'Ritesh', 'Ritik', 'Rohan', 'Rohit', 'Roshan', 'Santosh', 'Satish', 'Satyendra', 'Sonu',
+          'Sumit', 'Suraj', 'Suresh', 'Tarun', 'Tarun Pandey', 'Umesh', 'Vikas', 'Vikash', 'Vinod', 'Visamber',
+          'Vishal', 'Yuvraj'
+        ],
+        'PGTL(2040)': [
+          'Abhishek', 'Amrit', 'Anikesh', 'Anish', 'Anish Prakash', 'Anjali', 'Anurag', 'Bhagwati', 'Brajesh',
+          'Chhotelal', 'Dip Raj', 'Divakar', 'Gautam', 'Guddi', 'Hari Ram', 'Harpet', 'Jaypal', 'Jitendra',
+          'Jitendra Kumar', 'Kuldeep', 'Kushum', 'Lalita', 'Laxman', 'Manish', 'Mukesh', 'Mukesh Kumar', 'Neeraj',
+          'Nitesh', 'Pankaj', 'Prem Pal', 'Priyanshu', 'Rahul', 'Rajesh', 'Rajesh Kumar', 'Raju', 'Ravi', 'Reetesh',
+          'Rishu', 'Rohit', 'Roshan', 'Sachin', 'Sharmila', 'Shivam', 'SK', 'Sonu', 'Sunita', 'Suraj', 'Tinku',
+          'Umesh', 'Vijay', 'Vikas', 'Vikas Kumar', 'Vikash', 'Vikash Kumar', 'Vipin'
+        ]
+      },
+      Pune: {
+        NGM: [
+          'Aakash', 'Abhi Singh', 'Abhinandan', 'Abhinandan Singh', 'Aditya', 'Aditya Deshmukh', 'Ajay',
+          'Akash Paswan', 'Akshay', 'Aman', 'Aman Kumar', 'Amit', 'Anjum Sheikh', 'Arjun', 'Arun', 'Arun Kumar',
+          'Asha', 'Ashish', 'Avinash', 'Bablu', 'Badal', 'Balbir', 'Baliram', 'Balram Thakur', 'Balveer Singh',
+          'Barman', 'Bhagwat', 'Bharman Kumar', 'Bhola', 'Bhulan Yadav', 'Bhupesh', 'Bhushan', 'Bhushan Lal',
+          'Chandan', 'Chandan Kumar', 'Chhotu', 'Chikku', 'Deepak', 'Deshmukh', 'Deva', 'Devkumar', 'Dushyant',
+          'Ganesh', 'Gauri Shankar', 'Goutam Kumar', 'Govind', 'Guddu', 'Gulshan', 'Gulshan Kumar', 'Hanuman',
+          'Harishankar', 'Harpal', 'Hasan', 'Jitendra', 'Jitendra Nigam', 'Karan Yadav', 'Kundan', 'Lavkush',
+          'Mangesh', 'Manish', 'Manjeet', 'Manjeet Rawat', 'Mayur', 'MD Sufiyan', 'Mofijul', 'Mukesh', 'Nagendra',
+          'Nameez', 'Namesh', 'Nandlal', 'Narendra', 'Naveen', 'Nitesh', 'Om Prakash', 'Pankaj', 'Pankaj Das',
+          'Pappu', 'Pawan', 'Pintu', 'Popat', 'Pradeep', 'Prashant', 'Praveen', 'Prem', 'Rahul', 'Rajesh Jha',
+          'Rajnish', 'Rakesh', 'Ram', 'Rama', 'Ramchandra', 'Ramesh', 'Rameshwar', 'Ramya', 'Rava', 'Ravan',
+          'Ravi', 'Rinku', 'Rinku Devi', 'Robine', 'Roman', 'Roman Lal', 'Sagar', 'Sajid', 'Sandeep', 'Sanjay',
+          'Sanjeev', 'Saroj', 'Sartaj', 'Sarwan', 'Sateer Ahmed', 'Satendra', 'Sathyabhan', 'Satish',
+          'Satya Prabha Panda', 'Satyabrata Panda', 'Satyam', 'Saurabh', 'Shabbir', 'Shani', 'Shankar',
+          'Shiv Kumar', 'Shiva', 'Shyam', 'Shyam Kumar', 'Sohail', 'Sufiyan', 'Sujit', 'Sunny', 'Suraj',
+          'Surendra', 'Suresh', 'Swapnil Bade', 'Swatantra', 'Swatantra Nigam', 'Tinku', 'Tirendar', 'Toofan',
+          'Vicky', 'Vikas', 'Vikash', 'Vikram', 'Vimal', 'Vishal', 'Vishwakarma', 'Yogesh', 'Yogesh Jagrap'
+        ],
+        PGTL: [
+          'Aakash', 'Abhay', 'Abhay Gupta', 'Akash Paswan', 'Akram', 'Akram Kumar', 'Aman', 'Amit', 'Amit Murmu',
+          'Amrish', 'Ankit', 'Ankit Pandey', 'Anup', 'Anup Kumar', 'Arjun', 'Arun', 'Arun Kumar', 'Avinash',
+          'Bablu', 'Badal', 'Badal Kumar', 'Balbir', 'Balbir Singh', 'Baliram', 'Baliram Thakur', 'Balram',
+          'Balram Thakur', 'Bhavesh', 'Bhim', 'Bhola', 'Chandan', 'Chhotu', 'Chotu Kumar', 'Deepak',
+          'Deepak Singh', 'Deepu', 'Devidin', 'Dheeraj', 'Dipanshu', 'Durgesh', 'Eaklak', 'Ganesh', 'Govind',
+          'Guddu', 'Gulshan', 'Gulshan Kumar', 'Harishankar', 'Harpal', 'Hasan', 'Indea Seah', 'Indrajeet',
+          'Jitendra', 'Kamal', 'Kamal Singh', 'Kamesur', 'Karan', 'Karod', 'Lal Singh', 'Manish', 'Manjeet',
+          'Mofijul', 'Mukesh', 'Nagendra', 'Nandkishor', 'Nandlal', 'Nitesh', 'Nitish', 'Om Prakash', 'Pankaj',
+          'Pappu', 'Pawan', 'Pintu', 'Pradeep', 'Prakash', 'Prashant', 'Prathum', 'Prem', 'Premchand',
+          'Purpraful', 'Raghuvir', 'Rahul', 'Rajesh', 'Rajesh Jha', 'Rajnish', 'Rakesh', 'Ram', 'Ramchandra',
+          'Rameshwar Khade', 'Ramkesh', 'Ravi', 'Ravindra', 'Rinki', 'Rinku', 'Rinku Devi', 'Ritesh', 'Rupesh',
+          'Sachin', 'Sahil', 'Sajit Kumar', 'Sambhu', 'Sams Nizami', 'Sandeep', 'Sandeep Singh', 'Sanjay',
+          'Sanni', 'Sartaj', 'Sarwan', 'Sarven Kumar', 'Satendra', 'Satish', 'Satyam', 'Shailendra', 'Shankar',
+          'Shashussani', 'Shiv Kumar', 'Shiva', 'Shivshankar', 'Shubham', 'Siddharth', 'Sohail', 'Sujit',
+          'Sundarlal', 'Suraj', 'Surendra', 'Surendra Kumar', 'Tinku', 'Varman', 'Vicky', 'Vikas', 'Vikash',
+          'Vikram', 'Vishal', 'Vishwakarma'
+        ]
+      }
+    };
+    function getDefaultOperatorsForPlantLocal(loc, plant) {
+      const normLoc = canonicalLocationName(loc);
+      const tok = plantToken(canonicalPlantName(plant));
+      let found = [];
+      Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL).forEach((lKey) => {
+        if (canonicalLocationName(lKey) !== normLoc) return;
+        const pMap = DEFAULT_OPERATORS_BY_PLANT_LOCAL[lKey] || {};
+        Object.keys(pMap).forEach((pKey) => {
+          if (plantToken(canonicalPlantName(pKey)) === tok) {
+            found = (pMap[pKey] || []).slice();
+          }
+        });
+      });
+      return found;
+    }
     function getMergedOperatorsForPlant(loc, plant) {
       const cfg = APP_STATE.config || {};
-      const configured = (cfg.operatorsByPlant && cfg.operatorsByPlant[loc] && cfg.operatorsByPlant[loc][plant]) || [];
-      const fromDataCfg = (cfg.operatorsFromData && cfg.operatorsFromData[loc] && cfg.operatorsFromData[loc][plant]) || [];
+      const byLoc = cfg.operatorsByPlant || {};
+      const locKey = Object.keys(byLoc).find((k) => canonicalLocationName(k) === canonicalLocationName(loc)) || loc;
+      const pMap = byLoc[locKey] || {};
+      const plantKey = Object.keys(pMap).find((k) => plantToken(canonicalPlantName(k)) === plantToken(canonicalPlantName(plant))) || plant;
+      const configuredRaw = pMap[plantKey];
+      const configured = Array.isArray(configuredRaw) ? configuredRaw : getDefaultOperatorsForPlantLocal(loc, plant);
+      const fromDataCfg = (cfg.operatorsFromData && cfg.operatorsFromData[locKey] && cfg.operatorsFromData[locKey][plantKey]) || [];
       const fromLive = new Set();
       (currentData || []).forEach((r) => {
         if (canonicalLocationName(r.location || '') === canonicalLocationName(loc) &&
@@ -2332,7 +2412,18 @@
           if (ops.length) lines.push(`<div><b>${escapeHtmlLocal(p)} (${escapeHtmlLocal(l)}):</b> ${ops.map(escapeHtmlLocal).join(', ')}</div>`);
         });
       });
-      box.innerHTML = lines.length ? lines.join('') : '<span class="muted">Select a Location and Plant to manage operators, or click "Import from Leakage Data".</span>';
+      if (lines.length) {
+        box.innerHTML = lines.join('');
+      } else {
+        const defLines = [];
+        Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL).forEach((l) => {
+          Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL[l]).forEach((p) => {
+            const ops = DEFAULT_OPERATORS_BY_PLANT_LOCAL[l][p] || [];
+            if (ops.length) defLines.push(`<div><b>${escapeHtmlLocal(p)} (${escapeHtmlLocal(l)}):</b> ${ops.length} default operators</div>`);
+          });
+        });
+        box.innerHTML = defLines.join('') + '<div class="muted" style="margin-top:6px">Select a Location and Plant above to view/edit operators.</div>';
+      }
     }
     function addPlantOperators() {
       const loc = String(document.getElementById('opPickLocation')?.value || '').trim();
@@ -2346,8 +2437,18 @@
       if (!names.length) return;
       APP_STATE.config = APP_STATE.config || {};
       APP_STATE.config.operatorsByPlant = APP_STATE.config.operatorsByPlant || {};
+      if (!Object.keys(APP_STATE.config.operatorsByPlant).length) {
+        Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL).forEach((l) => {
+          APP_STATE.config.operatorsByPlant[l] = {};
+          Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL[l]).forEach((p) => {
+            APP_STATE.config.operatorsByPlant[l][p] = DEFAULT_OPERATORS_BY_PLANT_LOCAL[l][p].slice();
+          });
+        });
+      }
       APP_STATE.config.operatorsByPlant[loc] = APP_STATE.config.operatorsByPlant[loc] || {};
-      const list = APP_STATE.config.operatorsByPlant[loc][plant] || [];
+      const list = Array.isArray(APP_STATE.config.operatorsByPlant[loc][plant])
+        ? APP_STATE.config.operatorsByPlant[loc][plant]
+        : getDefaultOperatorsForPlantLocal(loc, plant);
       names.forEach((n) => {
         if (!list.some((x) => x.toLowerCase() === n.toLowerCase())) list.push(n);
       });
@@ -2359,7 +2460,17 @@
       queueAutoSyncSettings('add_plant_operators');
     }
     function removePlantOperator(loc, plant, opName) {
-      const list = APP_STATE.config?.operatorsByPlant?.[loc]?.[plant];
+      APP_STATE.config = APP_STATE.config || {};
+      APP_STATE.config.operatorsByPlant = APP_STATE.config.operatorsByPlant || {};
+      if (!Object.keys(APP_STATE.config.operatorsByPlant).length) {
+        Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL).forEach((l) => {
+          APP_STATE.config.operatorsByPlant[l] = {};
+          Object.keys(DEFAULT_OPERATORS_BY_PLANT_LOCAL[l]).forEach((p) => {
+            APP_STATE.config.operatorsByPlant[l][p] = DEFAULT_OPERATORS_BY_PLANT_LOCAL[l][p].slice();
+          });
+        });
+      }
+      const list = APP_STATE.config.operatorsByPlant?.[loc]?.[plant];
       if (!Array.isArray(list)) return;
       APP_STATE.config.operatorsByPlant[loc][plant] = list.filter((x) => x !== opName);
       renderPlantOperatorsBox();
