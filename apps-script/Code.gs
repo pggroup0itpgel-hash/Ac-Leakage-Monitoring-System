@@ -603,14 +603,6 @@ function getConfig_(payload) {
       if (op) addDataOperator_(l, p, op);
     }
   } catch (_) {}
-  try {
-    const fbRes = fetchFirebaseReports_();
-    if (fbRes && fbRes.ok && Array.isArray(fbRes.reports)) {
-      fbRes.reports.forEach(function(r) {
-        addDataOperator_(r.location || 'Pune', r.plant || '', r.operatorName || '');
-      });
-    }
-  } catch (_) {}
   }
 
   const defects = defectsSh.getDataRange().getValues();
@@ -1216,18 +1208,31 @@ function syncSettings_(payload) {
   const locColIdx = findColIndex_(locH, ['location', 'locationname', 'loc']);
   const isLocFirst = locColIdx === 0 || (locColIdx === -1 && locH.length > 0 && String(locH[0] || '').toLowerCase().indexOf('loc') >= 0);
 
+  const linesH = linesSh.getDataRange().getValues()[0] || [];
+  const linesHasLocCol = findColIndex_(linesH, ['location', 'locationname', 'loc', 'city']) >= 0;
+
   Object.keys(plants).forEach((plant) => {
-    plantsSh.appendRow([plant, new Date()]);
     const locations = (plants[plant] && plants[plant].locations) || [];
     const lines = (plants[plant] && plants[plant].lines) || [];
-    locations.forEach((location) => {
-      if (isLocFirst) {
-        locationsSh.appendRow([location, plant, new Date()]);
-      } else {
-        locationsSh.appendRow([plant, location, new Date()]);
+    if (locations.length) {
+      locations.forEach((location) => {
+        plantsSh.appendRow([plant, location, new Date()]);
+        if (isLocFirst) {
+          locationsSh.appendRow([location, plant, new Date()]);
+        } else {
+          locationsSh.appendRow([plant, location, new Date()]);
+        }
+        if (linesHasLocCol) {
+          lines.forEach((line) => linesSh.appendRow([plant, line, location, new Date()]));
+        }
+      });
+      if (!linesHasLocCol) {
+        lines.forEach((line) => linesSh.appendRow([plant, line, new Date()]));
       }
-    });
-    lines.forEach((line) => linesSh.appendRow([plant, line, new Date()]));
+    } else {
+      plantsSh.appendRow([plant, '', new Date()]);
+      lines.forEach((line) => linesSh.appendRow(linesHasLocCol ? [plant, line, '', new Date()] : [plant, line, new Date()]));
+    }
   });
 
   const writeUser = (u, fallbackKey, forceRole) => {

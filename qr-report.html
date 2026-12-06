@@ -763,7 +763,6 @@
             const canonPlant = canonicalPlantNameQr(plant);
             const cacheKey = `pune||${canonPlant.toLowerCase()}`;
             if (__qrFirebaseOpsCache[cacheKey]) return;
-            __qrFirebaseOpsCache[cacheKey] = [];
             try {
                 const ops = new Set();
                 const segSnap = await window.dbGet(window.dbRef(window.firebaseDatabase, `leakageReportsByPlant/${canonPlant}`));
@@ -945,7 +944,22 @@ Copper: {
             const defaults = createDefaultCatalogFromStatic();
             const globalCfg = (__qrCfg && __qrCfg.productCatalog) || {};
             const locCfg = (__qrCfg && __qrCfg.productCatalogByLocation && location && __qrCfg.productCatalogByLocation[location]) || {};
-            return { ...defaults, ...globalCfg, ...locCfg };
+            const merged = { ...defaults };
+            [globalCfg, locCfg].forEach((bucket) => {
+                Object.keys(bucket).forEach((name) => {
+                    const base = merged[name] || {};
+                    const ov = bucket[name] || {};
+                    merged[name] = {
+                        ...base,
+                        ...ov,
+                        lines: (ov.lines && ov.lines.length) ? ov.lines : (base.lines || []),
+                        joints: (ov.joints && ov.joints.length) ? ov.joints : (base.joints || []),
+                        detectionStages: (ov.detectionStages && ov.detectionStages.length) ? ov.detectionStages : (base.detectionStages || []),
+                        images: { ...(base.images || {}), ...(ov.images || {}) }
+                    };
+                });
+            });
+            return merged;
         }
         function populateProductSelect(location) {
             const select = document.getElementById('unitType');
@@ -1241,16 +1255,26 @@ Copper: {
             });
         }
         function filterProductionLinesByConfig() {
-            const loc = document.getElementById('location').value;
-            const plant = document.getElementById('plant').value;
+            const loc = document.getElementById('locationLockedVal').value || document.getElementById('location').value;
+            const plant = document.getElementById('plantLockedVal').value || document.getElementById('plant').value;
             const lineSelect = document.getElementById('productionLine');
             if (!loc || !plant || !__qrCfg || !__qrCfg.locations || !__qrCfg.locations[loc] || !__qrCfg.locations[loc].plants[plant]) return;
-            const allowed = __qrCfg.locations[loc].plants[plant].lines || [];
+            const allowed = (__qrCfg.locations[loc].plants[plant].lines || []).filter(Boolean);
             if (!allowed.length) return;
-            Array.from(lineSelect.querySelectorAll('option')).forEach((o) => {
-                if (!o.value) return;
-                if (allowed.indexOf(o.value) < 0) o.remove();
-            });
+            const existingOpts = Array.from(lineSelect.querySelectorAll('option')).filter((o) => o.value);
+            const hasMatch = existingOpts.some((o) => allowed.indexOf(o.value) >= 0);
+            if (hasMatch) {
+                existingOpts.forEach((o) => {
+                    if (allowed.indexOf(o.value) < 0) o.remove();
+                });
+            } else if (!existingOpts.length) {
+                allowed.forEach((ln) => {
+                    const o = document.createElement('option');
+                    o.value = ln;
+                    o.textContent = ln;
+                    lineSelect.appendChild(o);
+                });
+            }
         }
         async function loadAppConfig() {
             let cfg = {};
@@ -1796,7 +1820,7 @@ Copper: {
                     await window.dbPush(reportsRef, formData);
                 } else {
                     // Non-Pune locations use Google Sheet as the source of truth.
-                    syncToSheet('syncDefectReport', {
+                    await otpRequest('syncDefectReport', {
                         report: formData,
                         scope: {
                             plant: selectedPlant,

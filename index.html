@@ -6248,9 +6248,10 @@
         }
       });
 
-      // Sort by LAST 2 MONTHS total (descending) — show all operators across filtered plants
+      // Sort by LAST 2 MONTHS total (descending) and take top 5
       const sorted = Object.values(operatorData)
-        .sort((a, b) => b.last2Months - a.last2Months || b.total - a.total);
+        .sort((a, b) => b.last2Months - a.last2Months || b.total - a.total)
+        .slice(0, 5);
 
       // Populate table
       const tbody = document.getElementById('leaderboardTable');
@@ -6262,7 +6263,7 @@
 
         row.innerHTML = `
           <td><span class="rank-badge ${rankClass}">${idx + 1}</span></td>
-          <td style="text-align:left;font-weight:600">${item.operator} <span style="color:#666;font-weight:400">(${item.plant})</span></td>
+          <td style="text-align:left;font-weight:600">${escapeHtmlLocal(item.operator)} <span style="color:#666;font-weight:400">(${escapeHtmlLocal(item.plant)})</span></td>
           <td style="font-weight:700;color:#f44336">${item.total}</td>
           <td>${item.months[0]}</td>
           <td>${item.months[1]}</td>
